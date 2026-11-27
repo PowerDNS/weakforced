@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 - Static blacklist/whitelist entries in the config file are now added once, by the global Lua state. The config file also runs in each `setNumLuaStates` state, which used to add every entry again there (1 + `setNumLuaStates` log lines, replication messages, Redis writes and webhooks per entry). Calls at request time, e.g. from `allow()` or `reset()`, are not affected
+- Blacklist/whitelist changes made from the console are now applied once. Console commands also run in each `setNumLuaStates` state, so e.g. `blacklistIP()` typed at the console was logged, replicated, persisted and sent to webhooks 1 + `setNumLuaStates` times
 - Refactor the redis connection setup for persistent blacklists/whitelists into reusable helpers (no functional change)
 - Persistent blacklist/whitelist writes are retried once on a new connection if redis returns a `READONLY` error or an existing connection was dropped, e.g. during a failover
 

@@ -198,14 +198,15 @@ cannot be called inside the allow/report/reset functions:
         setNumLuaStates(10)
 
   The configuration file is run once in the global Lua state, to
-  completion, and then once more in each of these states. The
-  blacklist and whitelist are shared by all states, so while the
-  configuration file runs again in these states, the blacklist*,
-  unblacklist*, whitelist* and unwhitelist* functions do nothing:
-  each static entry is added (logged, replicated, persisted and sent
-  to webhooks) once, by the global state. When called at request
-  time, for example from allow(), report() or reset(), they work as
-  usual in every state.
+  completion, and then once more in each of these states; console
+  commands are also run in each of these states and in the global
+  state. The blacklist and whitelist are shared by all states, so
+  while the configuration file or a console command runs in these
+  states, the blacklist*, unblacklist*, whitelist* and unwhitelist*
+  functions do nothing: each entry is added (logged, replicated,
+  persisted and sent to webhooks) once, by the global state. When
+  called at request time, for example from allow(), report() or
+  reset(), they work as usual in every state.
 
 * setNumWorkerThreads(\<num threads\>) - Set the number of threads in
   the pool used to run allow/report/reset commands. Each thread uses a

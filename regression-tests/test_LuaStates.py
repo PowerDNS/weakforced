@@ -1,4 +1,5 @@
 import json
+import subprocess
 import os
 import requests
 import tempfile
@@ -13,6 +14,7 @@ CONFIG = """
 addListener("0.0.0.0:%d", false, "", "", {})
 setWebserverPassword("super")
 controlSocket("127.0.0.1:4111")
+setKey("Ay9KXgU3g4ygK+qWT0Ut4gH8PPz02gbtPeXWPdjD0HE=")
 setNumLuaStates(%d)
 setNumWorkerThreads(2)
 setNumSiblingThreads(1)
@@ -48,6 +50,10 @@ class TestLuaStates(unittest.TestCase):
             with open(log) as f:
                 return f.read()
 
+    def console(self, cmd):
+        return subprocess.check_output(["../wforce/wforce", "-c", "./wforce-luastates.conf",
+                                        "-R", "../wforce/regexes.yaml", "-e", cmd])
+
     def getBL(self):
         return requests.get("http://127.0.0.1:%d/?command=getBL" % PORT, auth=("wforce", "super")).text
 
@@ -62,6 +68,11 @@ class TestLuaStates(unittest.TestCase):
             r = self.api("allow", {"login": "runtime-bl", "remote": "198.51.100.1", "pwhash": "x", "attrs": {}})
             self.assertEqual(r.status_code, 200)
             self.assertIn("runtime-bl", self.getBL())
+            # console commands also run in every Lua state
+            self.console('blacklistIP(newCA("192.0.2.3"), 300, "console")')
+            self.assertIn("192.0.2.3", self.getBL())
+            self.console('unblacklistIP(newCA("192.0.2.3"))')
+            self.assertNotIn("192.0.2.3", self.getBL())
         output = self.runWforce(requests_while_running)
 
         def adds(event, key):
@@ -70,3 +81,5 @@ class TestLuaStates(unittest.TestCase):
         self.assertEqual(adds("addBLEntry", "ip=192.0.2.1/32 "), 1)
         self.assertEqual(adds("addWLEntry", "login=static-wl "), 1)
         self.assertEqual(adds("addBLEntry", "login=runtime-bl "), 1)
+        self.assertEqual(adds("addBLEntry", "ip=192.0.2.3/32 "), 1)
+        self.assertEqual(adds("deleteBLEntry", "ip=192.0.2.3/32"), 1)

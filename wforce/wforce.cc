@@ -130,7 +130,7 @@ catch(...) {
 std::mutex g_luamutex;
 LuaContext g_lua;
 int g_num_luastates=NUM_LUA_STATES;
-std::atomic<bool> g_luaConfigPhase{false};
+thread_local bool g_luaRepeatedRun = false;
 std::shared_ptr<LuaMultiThread> g_luamultip;
 
 static void daemonize(void)
@@ -198,15 +198,18 @@ try
     string response;
     try {
       // execute the supplied lua code for all the allow/report lua states
-      for (auto it = g_luamultip->begin(); it != g_luamultip->end(); ++it) {
-	std::lock_guard<std::mutex> lock((*it)->lua_mutex);
-	(*it)->lua_context.executeCode<	
-	  boost::optional<
-	    boost::variant<
-	      string
+      {
+	LuaRepeatedRun repeated;
+	for (auto it = g_luamultip->begin(); it != g_luamultip->end(); ++it) {
+	  std::lock_guard<std::mutex> lock((*it)->lua_mutex);
+	  (*it)->lua_context.executeCode<	
+	    boost::optional<
+	      boost::variant<
+		string
+		>
 	      >
-	    >
-	  >(line);
+	    >(line);
+	}
       }
       {
 	std::lock_guard<std::mutex> lock(g_luamutex);
@@ -388,6 +391,7 @@ void doConsole()
     try {
       // execute the supplied lua code for all the allow/report lua states
       {
+	LuaRepeatedRun repeated;
 	for (auto it = g_luamultip->begin(); it != g_luamultip->end(); ++it) {
 	  std::lock_guard<std::mutex> lock((*it)->lua_mutex);
 	  (*it)->lua_context.executeCode<	
@@ -1196,7 +1200,7 @@ try
 
   // The config file runs again in each of these states; the global state above has
   // already made its blacklist/whitelist changes, so those calls are skipped here
-  g_luaConfigPhase = true;
+  g_luaRepeatedRun = true;
   for (auto it = g_luamultip->begin(); it != g_luamultip->end(); ++it) {
     // first setup defaults in case the config doesn't specify anything
     (*it)->allow_func = g_allow;
@@ -1212,7 +1216,7 @@ try
              (*it)->custom_get_func_map,
 	     g_cmdLine.config);
   }
-  g_luaConfigPhase = false;
+  g_luaRepeatedRun = false;
 
   if(g_cmdLine.beDaemon) {
     g_console=false;

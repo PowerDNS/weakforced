@@ -65,14 +65,13 @@ std::vector<std::map<std::string, std::string>> getWLBLKeys(const std::vector<Bl
   return ret_vec;
 }
 
-// True when the config file is being run again in one of the setNumLuaStates() states
-// (only those run Lua while g_luaConfigPhase is set). The global state has already run
-// it, so calls that change shared data (e.g. the blacklist/whitelist) would only repeat
-// the same change, with its log lines, replication, Redis writes and webhooks.
-// At request time this is always false.
+// True when the config file or a console command is being run again in one of the
+// setNumLuaStates() states. The global state runs it too, so calls that change shared data
+// (e.g. the blacklist/whitelist) would only repeat the same change, with its log lines,
+// replication, Redis writes and webhooks. At request time this is always false.
 static bool repeatedConfigRun()
 {
-  return g_luaConfigPhase;
+  return g_luaRepeatedRun;
 }
 
 // lua functions are split into three groups:

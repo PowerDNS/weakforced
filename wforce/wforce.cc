@@ -130,6 +130,7 @@ catch(...) {
 std::mutex g_luamutex;
 LuaContext g_lua;
 int g_num_luastates=NUM_LUA_STATES;
+std::atomic<bool> g_luaConfigPhase{false};
 std::shared_ptr<LuaMultiThread> g_luamultip;
 
 static void daemonize(void)
@@ -1192,7 +1193,10 @@ try
 
   // now we setup the allow/report lua states
   g_luamultip = std::make_shared<LuaMultiThread>(g_num_luastates);
-  
+
+  // The config file runs again in each of these states; the global state above has
+  // already made its blacklist/whitelist changes, so those calls are skipped here
+  g_luaConfigPhase = true;
   for (auto it = g_luamultip->begin(); it != g_luamultip->end(); ++it) {
     // first setup defaults in case the config doesn't specify anything
     (*it)->allow_func = g_allow;
@@ -1208,6 +1212,7 @@ try
              (*it)->custom_get_func_map,
 	     g_cmdLine.config);
   }
+  g_luaConfigPhase = false;
 
   if(g_cmdLine.beDaemon) {
     g_console=false;

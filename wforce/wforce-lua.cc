@@ -65,6 +65,16 @@ std::vector<std::map<std::string, std::string>> getWLBLKeys(const std::vector<Bl
   return ret_vec;
 }
 
+// True when the config file is being run again in one of the setNumLuaStates() states
+// (only those run Lua while g_luaConfigPhase is set). The global state has already run
+// it, so calls that change shared data (e.g. the blacklist/whitelist) would only repeat
+// the same change, with its log lines, replication, Redis writes and webhooks.
+// At request time this is always false.
+static bool repeatedConfigRun()
+{
+  return g_luaConfigPhase;
+}
+
 // lua functions are split into three groups:
 // 1) Those which are only applicable as "config/setup" (single global lua state) (they are defined as blank/empty functions otherwise) 
 // 2) Those which are only applicable inside the "allow", "report" (and similar) functions, where there are multiple lua states running in different threads, which are defined as empty otherwise
@@ -582,66 +592,98 @@ vector<std::function<void(void)>> setupLua(bool client, bool multi_lua, LuaConte
 
   if (!client) {
     c_lua.writeFunction("blacklistNetmask", [](const Netmask& nm, unsigned int seconds, const std::string& reason) {
+      if (repeatedConfigRun())
+        return;
       g_bl_db.addEntry(nm, seconds, reason);
     });
 
     c_lua.writeFunction("blacklistIP", [](const ComboAddress& ca, unsigned int seconds, const std::string& reason) {
+      if (repeatedConfigRun())
+        return;
       g_bl_db.addEntry(ca, seconds, reason);
     });
 
     c_lua.writeFunction("blacklistLogin", [](const std::string& login, unsigned int seconds, const std::string& reason) {
+      if (repeatedConfigRun())
+        return;
       g_bl_db.addEntry(login, seconds, reason);
     });
 
     c_lua.writeFunction("blacklistIPLogin", [](const ComboAddress& ca, const std::string& login, unsigned int seconds, const std::string& reason) {
+      if (repeatedConfigRun())
+        return;
       g_bl_db.addEntry(ca, login, seconds, reason);
     });
 
     c_lua.writeFunction("blacklistIPPrefixLogin", [](const ComboAddress& ca, const std::string& login, uint8_t prefix, unsigned int seconds, const std::string& reason) {
+      if (repeatedConfigRun())
+        return;
       g_bl_db.addEntry(ca, login, prefix, seconds, reason);
     });
 
     c_lua.writeFunction("blacklistJA3", [](const std::string& ja3, unsigned int seconds, const std::string& reason) {
+      if (repeatedConfigRun())
+        return;
       g_bl_db.addJA3Entry(ja3, seconds, reason);
     });
 
     c_lua.writeFunction("blacklistIPJA3", [](const ComboAddress& ca, const std::string& ja3, unsigned int seconds, const std::string& reason) {
+      if (repeatedConfigRun())
+        return;
       g_bl_db.addIPJA3Entry(ca, ja3, seconds, reason);
     });
 
     c_lua.writeFunction("blacklistIPPrefixJA3", [](const ComboAddress& ca, const std::string& ja3, uint8_t prefix, unsigned int seconds, const std::string& reason) {
+      if (repeatedConfigRun())
+        return;
       g_bl_db.addIPJA3Entry(ca, ja3, prefix, seconds, reason);
     });
 
     c_lua.writeFunction("unblacklistNetmask", [](const Netmask& nm) {
+      if (repeatedConfigRun())
+        return;
       g_bl_db.deleteEntry(nm);
     });
 
     c_lua.writeFunction("unblacklistIP", [](const ComboAddress& ca) {
+      if (repeatedConfigRun())
+        return;
       g_bl_db.deleteEntry(ca);
     });
 
     c_lua.writeFunction("unblacklistLogin", [](const std::string& login) {
+      if (repeatedConfigRun())
+        return;
       g_bl_db.deleteEntry(login);
     });
 
     c_lua.writeFunction("unblacklistIPLogin", [](const ComboAddress& ca, const std::string& login) {
+      if (repeatedConfigRun())
+        return;
       g_bl_db.deleteEntry(ca, login);
     });
 
     c_lua.writeFunction("unblacklistIPPrefixLogin", [](const ComboAddress& ca, const std::string& login, uint8_t prefix) {
+      if (repeatedConfigRun())
+        return;
       g_bl_db.deleteEntry(ca, login, prefix);
     });
 
     c_lua.writeFunction("unblacklistJA3", [](const std::string& ja3) {
+      if (repeatedConfigRun())
+        return;
       g_bl_db.deleteJA3Entry(ja3);
     });
 
     c_lua.writeFunction("unblacklistIPJA3", [](const ComboAddress& ca, const std::string& ja3) {
+      if (repeatedConfigRun())
+        return;
       g_bl_db.deleteIPJA3Entry(ca, ja3);
     });
 
     c_lua.writeFunction("unblacklistIPPrefixJA3", [](const ComboAddress& ca, const std::string& ja3, uint8_t prefix) {
+      if (repeatedConfigRun())
+        return;
       g_bl_db.deleteIPJA3Entry(ca, ja3, prefix);
     });
 
@@ -886,66 +928,98 @@ vector<std::function<void(void)>> setupLua(bool client, bool multi_lua, LuaConte
 
   if (!client) {
     c_lua.writeFunction("whitelistNetmask", [](const Netmask& nm, unsigned int seconds, const std::string& reason) {
+      if (repeatedConfigRun())
+        return;
       g_wl_db.addEntry(nm, seconds, reason);
     });
 
     c_lua.writeFunction("whitelistIP", [](const ComboAddress& ca, unsigned int seconds, const std::string& reason) {
+      if (repeatedConfigRun())
+        return;
       g_wl_db.addEntry(ca, seconds, reason);
     });
 
     c_lua.writeFunction("whitelistLogin", [](const std::string& login, unsigned int seconds, const std::string& reason) {
+      if (repeatedConfigRun())
+        return;
       g_wl_db.addEntry(login, seconds, reason);
     });
 
     c_lua.writeFunction("whitelistIPLogin", [](const ComboAddress& ca, const std::string& login, unsigned int seconds, const std::string& reason) {
+      if (repeatedConfigRun())
+        return;
       g_wl_db.addEntry(ca, login, seconds, reason);
     });
 
     c_lua.writeFunction("whitelistIPPrefixLogin", [](const ComboAddress& ca, const std::string& login, uint8_t prefix, unsigned int seconds, const std::string& reason) {
+      if (repeatedConfigRun())
+        return;
       g_wl_db.addEntry(ca, login, prefix, seconds, reason);
     });
 
     c_lua.writeFunction("whitelistJA3", [](const std::string& ja3, unsigned int seconds, const std::string& reason) {
+      if (repeatedConfigRun())
+        return;
       g_wl_db.addJA3Entry(ja3, seconds, reason);
     });
 
     c_lua.writeFunction("whitelistIPJA3", [](const ComboAddress& ca, const std::string& ja3, unsigned int seconds, const std::string& reason) {
+      if (repeatedConfigRun())
+        return;
       g_wl_db.addIPJA3Entry(ca, ja3, seconds, reason);
     });
 
     c_lua.writeFunction("whitelistIPPrefixJA3", [](const ComboAddress& ca, const std::string& ja3, uint8_t prefix, unsigned int seconds, const std::string& reason) {
+      if (repeatedConfigRun())
+        return;
       g_wl_db.addIPJA3Entry(ca, ja3, prefix, seconds, reason);
     });
 
     c_lua.writeFunction("unwhitelistNetmask", [](const Netmask& nm) {
+      if (repeatedConfigRun())
+        return;
       g_wl_db.deleteEntry(nm);
     });
 
     c_lua.writeFunction("unwhitelistIP", [](const ComboAddress& ca) {
+      if (repeatedConfigRun())
+        return;
       g_wl_db.deleteEntry(ca);
     });
 
     c_lua.writeFunction("unwhitelistLogin", [](const std::string& login) {
+      if (repeatedConfigRun())
+        return;
       g_wl_db.deleteEntry(login);
     });
 
     c_lua.writeFunction("unwhitelistIPLogin", [](const ComboAddress& ca, const std::string& login) {
+      if (repeatedConfigRun())
+        return;
       g_wl_db.deleteEntry(ca, login);
     });
 
     c_lua.writeFunction("unwhitelistIPPrefixLogin", [](const ComboAddress& ca, const std::string& login, uint8_t prefix) {
+      if (repeatedConfigRun())
+        return;
       g_wl_db.deleteEntry(ca, login, prefix);
     });
 
     c_lua.writeFunction("unwhitelistJA3", [](const std::string& ja3) {
+      if (repeatedConfigRun())
+        return;
       g_wl_db.deleteJA3Entry(ja3);
     });
 
     c_lua.writeFunction("unwhitelistIPJA3", [](const ComboAddress& ca, const std::string& ja3) {
+      if (repeatedConfigRun())
+        return;
       g_wl_db.deleteIPJA3Entry(ca, ja3);
     });
 
     c_lua.writeFunction("unwhitelistIPPrefixJA3", [](const ComboAddress& ca, const std::string& ja3, uint8_t prefix) {
+      if (repeatedConfigRun())
+        return;
       g_wl_db.deleteIPJA3Entry(ca, ja3, prefix);
     });
 

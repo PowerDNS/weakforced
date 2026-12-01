@@ -79,58 +79,60 @@ void ReplfwdReplication::startReplicationWorkerThreads()
             sqi = std::move(d_sibling_queue.front());
             d_sibling_queue.pop();
           }
-          ReplicationOperation rep_op;
-          if (rep_op.unserialize(sqi.msg)) {
-            sqi.recv_sibling->rcvd_success++;
-            // note no port because it can be ephemeral
-            // (thus rcvd stats are tracked only on a per-IP basis)
-            incPrometheusReplicationRcvd(sqi.remote.toString(), true);
+          for (const auto& msg : splitReplicationBatch(sqi.msg)) {
+            ReplicationOperation rep_op;
+            if (rep_op.unserialize(msg)) {
+              sqi.recv_sibling->rcvd_success++;
+              // note no port because it can be ephemeral
+              // (thus rcvd stats are tracked only on a per-IP basis)
+              incPrometheusReplicationRcvd(sqi.remote.toString(), true);
 
-            // Now we decide whether to forward the replication event
-            if (rep_op.getForwarded()) {
-              // This means we have a forwarded message, which we need to send to our siblings
-              // First we remove the forwarded flag
-              rep_op.setForwarded(false);
-              // Now replicate it to our siblings
-              debuglog("Forwarding message from forwarder to siblings");
-              replicateOperation(rep_op);
-            }
-            else {
-              // This means we have a message from our siblings, which we need to decide
-              // whether to forward
-              auto fwdrs = d_repl_forwarders.getLocal();
-              std::string serialized_op;
-              // We can't just forward the encrypted message
-              // First we have to set the forwarded flag
-              rep_op.setForwarded(true);
-              serialized_op = rep_op.serialize();
-              for (auto &s : *fwdrs) {
-                if ((s->sdb_send && (rep_op.getType() == WforceReplicationMsg_RepType_SDBType)) ||
-                    (s->wlbl_send && ((rep_op.getType() == WforceReplicationMsg_RepType_BlacklistType) ||
-                                   (rep_op.getType() == WforceReplicationMsg_RepType_WhitelistType)))) {
-                  string packet;
-                  // Then encrypt
-                  if (s->d_has_key) {
-                    if (s->d_key != d_key) {
-                      encryptMsgWithKey(serialized_op, packet, s->d_key, s->d_nonce, s->mutx);
+              // Now we decide whether to forward the replication event
+              if (rep_op.getForwarded()) {
+                // This means we have a forwarded message, which we need to send to our siblings
+                // First we remove the forwarded flag
+                rep_op.setForwarded(false);
+                // Now replicate it to our siblings
+                debuglog("Forwarding message from forwarder to siblings");
+                replicateOperation(rep_op);
+              }
+              else {
+                // This means we have a message from our siblings, which we need to decide
+                // whether to forward
+                auto fwdrs = d_repl_forwarders.getLocal();
+                std::string serialized_op;
+                // We can't just forward the encrypted message
+                // First we have to set the forwarded flag
+                rep_op.setForwarded(true);
+                serialized_op = rep_op.serialize();
+                for (auto &s : *fwdrs) {
+                  if ((s->sdb_send && (rep_op.getType() == WforceReplicationMsg_RepType_SDBType)) ||
+                      (s->wlbl_send && ((rep_op.getType() == WforceReplicationMsg_RepType_BlacklistType) ||
+                                     (rep_op.getType() == WforceReplicationMsg_RepType_WhitelistType)))) {
+                    string packet;
+                    // Then encrypt
+                    if (s->d_has_key) {
+                      if (s->d_key != d_key) {
+                        encryptMsgWithKey(serialized_op, packet, s->d_key, s->d_nonce, s->mutx);
+                      }
                     }
+                    else { // No per-sibling key - use the global one
+                      encryptMsg(serialized_op, packet);
+                    }
+                    // Finally we can send the encrypted message to the forward destination
+                    debuglog("Forwarding message from sibling to forwarder");
+                    s->queueMsg(packet);
                   }
-                  else { // No per-sibling key - use the global one
-                    encryptMsg(serialized_op, packet);
-                  }
-                  // Finally we can send the encrypted message to the forward destination
-                  debuglog("Forwarding message from sibling to forwarder");
-                  s->queueMsg(packet);
                 }
               }
             }
-          }
-          else {
-            errlog("Invalid replication operation received from %s", sqi.remote.toString());
-            sqi.recv_sibling->rcvd_fail++;
-            // note no port because it can be ephemeral
-            // (thus rcvd stats are tracked only on a per-IP basis)
-            incPrometheusReplicationRcvd(sqi.remote.toString(), false);
+            else {
+              errlog("Invalid replication operation received from %s", sqi.remote.toString());
+              sqi.recv_sibling->rcvd_fail++;
+              // note no port because it can be ephemeral
+              // (thus rcvd stats are tracked only on a per-IP basis)
+              incPrometheusReplicationRcvd(sqi.remote.toString(), false);
+            }
           }
         }
       });

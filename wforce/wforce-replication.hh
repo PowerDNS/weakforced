@@ -47,6 +47,8 @@ public:
   GlobalStateHolder<vector<shared_ptr<Sibling>>>& getSiblings() { return d_siblings; }
   virtual void replicateOperation(const ReplicationOperation& rep_op);
   void setEncryptionKey(const std::string& key) { d_key = key; }
+  // max_bytes 0 disables batching
+  void setBatch(size_t max_bytes, unsigned int max_delay_ms);
   std::string getEncryptionKey() const { return d_key; }
 protected:
   virtual bool checkConnFromSibling(const ComboAddress& remote, shared_ptr<Sibling>& recv_sibling);
@@ -66,4 +68,5 @@ protected:
   std::condition_variable d_sibling_queue_cv;
   size_t d_max_sibling_queue_size = 5000;
   unsigned int d_num_sibling_threads = 2;
+  std::shared_ptr<const SiblingBatch> d_batch; // accessed with std::atomic_load/store
 };

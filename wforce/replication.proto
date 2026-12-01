@@ -58,4 +58,7 @@ message WforceReplicationMsg {
   required RepType rep_type = 1;
   required bytes rep_op = 2;
   optional bool forwarded = 3;
+  // A batch of serialized WforceReplicationMsg (rep_type NoneType, rep_op empty).
+  // Receivers without batch support reject it, so senders only batch when configured to.
+  repeated bytes batch_msgs = 4;
 }

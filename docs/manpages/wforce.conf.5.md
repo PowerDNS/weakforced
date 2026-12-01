@@ -782,6 +782,14 @@ cannot be called inside the allow/report/reset functions:
 
         setMinSyncHostUptime(1800)
 
+* setSyncTimeout(\<seconds\>) - How long to wait for a sync host to
+  finish sending its DBs. If it doesn't finish in time, or reports that
+  the sync failed, the next sync host is tried; if none succeeds,
+  wforce starts with empty DBs (as when no sync host is up). Until
+  then, readyz returns 503. Defaults to 600. For example:
+
+        setSyncTimeout(300)
+
 * disableCurlPeerVerification() - Disable checking of peer certificates in all outbound HTTPS connections. This is not recommended except for debugging or development purposes. For example:
 
         disableCurlPeerVerification()

@@ -100,6 +100,7 @@ void syncDBThread(const ComboAddress& ca, const std::string& callback_url,
 struct syncData {
   std::vector<std::pair<std::string, std::string>> sync_hosts;
   unsigned int min_sync_host_uptime;
+  unsigned int sync_timeout = 600; // seconds to wait for a sync to finish
   ComboAddress sibling_listen_addr;
   std::string  webserver_listen_addr;
   std::string  webserver_password;

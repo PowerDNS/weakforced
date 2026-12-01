@@ -51,14 +51,17 @@ public:
   void setBatch(size_t max_bytes, unsigned int max_delay_ms);
   std::string getEncryptionKey() const { return d_key; }
 protected:
-  virtual bool checkConnFromSibling(const ComboAddress& remote, shared_ptr<Sibling>& recv_sibling);
-  virtual void parseTCPReplication(std::shared_ptr<Socket> sockp, const ComboAddress& remote, std::shared_ptr<Sibling> recv_sibling);
-  virtual void parseReceivedReplicationMsg(const std::string& msg, const ComboAddress& remote, std::shared_ptr<Sibling> recv_sibling);
   struct SiblingQueueItem {
     std::string msg;
     ComboAddress remote;
     std::shared_ptr<Sibling> recv_sibling;
   };
+  virtual bool checkConnFromSibling(const ComboAddress& remote, shared_ptr<Sibling>& recv_sibling);
+  virtual void parseTCPReplication(std::shared_ptr<Socket> sockp, const ComboAddress& remote, std::shared_ptr<Sibling> recv_sibling);
+  // wait: block until the receive queue has room instead of dropping msg (TCP)
+  virtual void parseReceivedReplicationMsg(const std::string& msg, const ComboAddress& remote, std::shared_ptr<Sibling> recv_sibling, bool wait = false);
+  // removes the front of the receive queue (called with d_sibling_queue_mutex held)
+  void popSiblingQueue(SiblingQueueItem& sqi);
   GlobalStateHolder<vector<shared_ptr<Sibling>>> d_siblings;
   SodiumNonce d_sodnonce;
   std::string d_key; // The default key to use if no per-sibling key
@@ -66,6 +69,7 @@ protected:
   std::mutex d_sibling_queue_mutex;
   std::queue<SiblingQueueItem> d_sibling_queue;
   std::condition_variable d_sibling_queue_cv;
+  std::condition_variable d_sibling_queue_space_cv;
   size_t d_max_sibling_queue_size = 5000;
   unsigned int d_num_sibling_threads = 2;
   std::shared_ptr<const SiblingBatch> d_batch; // accessed with std::atomic_load/store

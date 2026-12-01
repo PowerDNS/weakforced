@@ -611,29 +611,22 @@ unsigned int dumpDBToNetwork(const ComboAddress& ca, const std::string& encrypti
     TWStringStatsDBWrapper sdb = i.second;
     std::string db_name = i.first;
     for (auto vi = sdb.begin(); vi != sdb.end(); ++vi) {
-      for (auto it = sdb.startDBDump(vi); it != sdb.DBDumpIteratorEnd(vi); ++it) {
-        try {
-          TWStatsDBDumpEntry entry;
-          std::string key;
-          if (sdb.DBDumpEntry(vi, it, entry, key)) {
-            std::shared_ptr<SDBReplicationOperation> sdb_rop = std::make_shared<SDBReplicationOperation>(db_name, SDBOperation_SDBOpType_SDBOpSyncKey, key, entry);
-            ReplicationOperation rep_op(sdb_rop, WforceReplicationMsg_RepType_SDBType);
-            string msg = rep_op.serialize();
-            string packet;
-            g_replication.encryptMsgWithKey(msg, packet, encryption_key, nonce, mutex);
-            uint16_t nsize = htons(packet.length());
-            rep_sock.writen(std::string((char*)&nsize, sizeof(nsize)));
-            rep_sock.writen(packet);
-            num_synced++;
-          }
-        }
-        catch(const std::exception& e) {
-          sdb.endDBDump(vi);
-          auto eptr = std::current_exception();
-          std::rethrow_exception(eptr);
+      // lock the shard only while copying each key, not while sending: a slow
+      // receiver must not block allow/report on this host
+      for (const auto& key : sdb.getKeys(vi)) {
+        TWStatsDBDumpEntry entry;
+        if (sdb.DBDumpKey(vi, key, entry)) {
+          std::shared_ptr<SDBReplicationOperation> sdb_rop = std::make_shared<SDBReplicationOperation>(db_name, SDBOperation_SDBOpType_SDBOpSyncKey, key, entry);
+          ReplicationOperation rep_op(sdb_rop, WforceReplicationMsg_RepType_SDBType);
+          string msg = rep_op.serialize();
+          string packet;
+          g_replication.encryptMsgWithKey(msg, packet, encryption_key, nonce, mutex);
+          uint16_t nsize = htons(packet.length());
+          rep_sock.writen(std::string((char*)&nsize, sizeof(nsize)));
+          rep_sock.writen(packet);
+          num_synced++;
         }
       }
-      sdb.endDBDump(vi);
     }
   }
   return num_synced;
@@ -643,6 +636,7 @@ void syncDBThread(const ComboAddress& ca, const std::string& callback_url,
                   const std::string& callback_pw, const std::string& encryption_key)
 {
   unsigned int num_synced = 0;
+  bool synced = false;
   
   noticelog("Synchronizing DBs to: %s, will notify on callback url: %s",
             ca.toStringWithPort(), callback_url);
@@ -650,6 +644,7 @@ void syncDBThread(const ComboAddress& ca, const std::string& callback_url,
   try {
     num_synced = dumpDBToNetwork(ca, encryption_key);
     infolog("Synchronizing DBs to: %s was completed. Synced %d entries.", ca.toStringWithPort(), num_synced);
+    synced = true;
   }
   catch (NetworkError& e) {
     errlog("Synchronizing DBs to: %s did not complete. [Network Error: %s]", ca.toStringWithPort(), e.what());
@@ -661,9 +656,10 @@ void syncDBThread(const ComboAddress& ca, const std::string& callback_url,
     errlog("Synchronizing DBs to: %s did not complete. [exception Error: %s]", ca.toStringWithPort(), e.what());
   }
   // Once we've finished replicating we need to let the requestor know we're
-  // done by calling the callback URL
+  // done by calling the callback URL. On failure we say so, so that it can
+  // try another sync host (older versions ignore sync_status and become ready)
   std::string err;
-  json11::Json msg = callWforceGetURL(callback_url, callback_pw, err);
+  json11::Json msg = callWforceGetURL(synced ? callback_url : callback_url + "&sync_status=failed", callback_pw, err);
   if (msg.is_null()) {
     errlog("Synchronizing DBs callback to: %s failed due to no parseable result returned [Error: %s]", callback_url, err);
   }
@@ -699,6 +695,22 @@ unsigned int checkHostUptime(const std::string& url, const std::string& password
   return ret_uptime;
 }
 
+// Waits for the sync host to call syncDone; false if it failed or timed out
+static bool waitForSync(const std::string& sync_host)
+{
+  for (unsigned int i = 0; i < g_sync_data.sync_timeout; i++) {
+    if (g_ping_up)
+      return true;
+    if (g_sync_failed) {
+      errlog("checkSyncHosts: sync host %s could not send its DBs", sync_host);
+      return false;
+    }
+    sleep(1);
+  }
+  errlog("checkSyncHosts: sync host %s did not finish within %d seconds", sync_host, g_sync_data.sync_timeout);
+  return false;
+}
+
 void checkSyncHosts()
 {
   bool found_sync_host = false;
@@ -713,6 +725,7 @@ void checkSyncHosts()
       // we have a winner, maybe
       std::string err;
       std::string sync_url = sync_host + "/?command=syncDBs";
+      g_sync_failed = false;
       std::string callback_url = g_sync_data.webserver_listen_addr + "/?command=syncDone";
       json11::Json post_json = json11::Json::object{{"replication_host", g_sync_data.sibling_listen_addr.toString()},
                                     {"replication_port", ntohs(g_sync_data.sibling_listen_addr.sin4.sin_port)},
@@ -724,9 +737,11 @@ void checkSyncHosts()
         if (!msg["status"].is_null()) {
           std::string status = msg["status"].string_value();
           if (status == "ok") {
-            found_sync_host = true;
             infolog("checkSyncHosts: Successful request to synchronize DBs with sync host: %s", sync_host);
-            break;
+            if (waitForSync(sync_host)) {
+              found_sync_host = true;
+              break;
+            }
           }
           else {
             errlog("checkSyncHosts: Error returned status=%s from sync_host: %s", status, sync_url);
@@ -742,8 +757,11 @@ void checkSyncHosts()
     }
   }
   // If we didn't find a sync host we can't warm up
-  if (found_sync_host == false)
+  if (found_sync_host == false) {
+    if (!g_sync_data.sync_hosts.empty())
+      errlog("checkSyncHosts: no sync host could send its DBs, starting with empty DBs");
     g_ping_up = true;
+  }
 }
 
 void replicateOperation(const ReplicationOperation& rep_op)
@@ -970,6 +988,7 @@ char* my_generator(const char* text, int state)
       "setMaxSiblingQueueSize(",
       "setSiblingBatch(",
       "setMinSyncHostUptime(",
+      "setSyncTimeout(",
       "setNumSiblingThreads(",
       "setCustomEndpoint(",
       "setCustomGetEndpoint(",
@@ -1287,7 +1306,9 @@ try
 
   // Loop through the list of configured sync hosts, check if any have been
   // up long enough and if so, kick off a DB sync operation to fill our DBs
-  checkSyncHosts();
+  // in its own thread, as it waits for the sync to finish
+  std::thread sync_thread(checkSyncHosts);
+  sync_thread.detach();
   
 #ifdef HAVE_LIBSYSTEMD
   sd_notify(0, "READY=1");

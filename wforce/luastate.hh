@@ -34,6 +34,14 @@ typedef std::tuple<int, std::string, std::string, KeyValVector> AllowReturn;
 
 typedef std::function<AllowReturn(const LoginTuple&)> allow_t;
 extern allow_t g_allow;
+// True while this thread runs config file or console code again in the setNumLuaStates()
+// states (see main() and the consoles). Per thread, as other threads keep handling requests
+// in those states meanwhile.
+extern thread_local bool g_luaRepeatedRun;
+struct LuaRepeatedRun {
+  LuaRepeatedRun() { g_luaRepeatedRun = true; }
+  ~LuaRepeatedRun() { g_luaRepeatedRun = false; }
+};
 typedef std::function<void(const LoginTuple&)> report_t;
 extern report_t g_report;
 typedef std::function<bool(const std::string&, const std::string&, const ComboAddress&)> reset_t;

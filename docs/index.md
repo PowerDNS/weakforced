@@ -8,7 +8,7 @@ These pages are for detailed technical documentation; for details about building
 
 To see documentation on the wforce docker image, go [here](docker/wforce_docker.md)
 
-Go [here](https://github.com/PowerDNS/weakforced/releases) for release information.
+Go [here](https://github.com/PowerDNS/weakforced/releases) for release information, and read [Upgrading](UPGRADING.md) before upgrading a running cluster.
 
 # Wforce Daemon
 

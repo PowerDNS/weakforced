@@ -1,0 +1,58 @@
+# Upgrading
+
+Steps to follow when upgrading a running wforce cluster, newest release
+first. Read the section for every release you skip. See the
+[CHANGELOG](https://github.com/PowerDNS/weakforced/blob/master/CHANGELOG.md)
+for the full list of changes.
+
+## Upgrading from 3.2.x (unreleased)
+
+### Replication batching (`setSiblingBatch`)
+
+Replication events can now be packed several to a packet with
+`setSiblingBatch()`. Batching is off by default, and with it off the
+replication packets are the same as in 3.2.x, so nodes of both versions
+can run side by side. Older versions reject packets with more than one
+event, so batching must only be enabled once every node that receives
+replication runs the new version.
+
+1. Upgrade every node without changing the config, one at a time if
+   you like. This includes:
+   * every wforce node that is a sibling of another, in all sites;
+   * `replfwd`, if you use it;
+   * nodes that are started later, e.g. by autoscaling.
+
+   Check the version of each node with `showVersion()` on the console,
+   e.g. `wforce -c -e 'showVersion()'`.
+
+2. Enable batching on each node by adding to the config file:
+
+        setSiblingBatch(1400, 1)
+
+   It applies to all siblings, so where it goes in the config file
+   doesn't matter. A delay of 1 ms gives most of the benefit; see
+   `setSiblingBatch` in wforce.conf(5) for the parameters.
+
+   It can also be enabled on a running node from the console, e.g.
+   `wforce -c -e 'setSiblingBatch(1400, 1)'`; keep it in the config
+   file as well so it survives a restart. Nodes can be enabled one at a
+   time, as all of them already accept batches after step 1.
+
+3. Check the replication metrics:
+   * `wforce_replication_sent_total` now counts packets, not events,
+     so it drops;
+   * `wforce_replication_rcvd_total{status="ok"}` still counts
+     events, so it stays the same (or rises if events were being
+     dropped before);
+   * `wforce_replication_rcvd_total{status="error"}` stays at 0, and
+     no "Invalid replication operation received" lines are logged. If
+     they appear, a sibling still runs an older version.
+
+   Dashboards or alerts that compare sent with received replication
+   messages will no longer match, as one counts packets and the other
+   events.
+
+To roll back, first disable batching on every node, with
+`setSiblingBatch(0, 0)` on the console or by removing it from the config
+and restarting, and only then downgrade. A downgraded node rejects the
+batches the other nodes still send, and those events are lost.

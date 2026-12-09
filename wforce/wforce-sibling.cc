@@ -234,6 +234,15 @@ void Sibling::queueBatchMsg(const std::string& msg, const std::shared_ptr<const 
     else {
       queue.push(QueueItem{msg, batch, std::chrono::steady_clock::now()});
     }
+    if (batch_waiting) {
+      if (batch && batch == queue.front().batch) {
+        batch_waiting_bytes += msg.size() + 4;
+        if (batch_waiting_bytes < batch_room)
+          return;
+      }
+      // the batch is full, or this message ends it: wake the sender once
+      batch_waiting = false;
+    }
   }
   queue_cv.notify_one();
 }
@@ -262,7 +271,11 @@ void Sibling::collectBatch(std::unique_lock<std::mutex>& lock, const std::shared
     }
     if (!queue.empty() || !queue_thread_run || std::chrono::steady_clock::now() >= deadline)
       return;
+    batch_waiting = true;
+    batch_room = limit > bytes ? limit - bytes : 0;
+    batch_waiting_bytes = 0;
     queue_cv.wait_until(lock, deadline);
+    batch_waiting = false;
   }
 }
 

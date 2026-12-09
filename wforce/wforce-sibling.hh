@@ -87,6 +87,11 @@ struct Sibling {
   std::mutex queue_mutx;
   std::queue<QueueItem> queue;
   std::condition_variable queue_cv;
+  // set while collectBatch() waits for more messages: producers then wake the sender only
+  // once the bytes queued meanwhile fill the batch, or for a message that ends it
+  bool batch_waiting = false;
+  size_t batch_room = 0;
+  size_t batch_waiting_bytes = 0;
   size_t max_queue_size;
   std::thread queue_thread; // We hang on to this so that the queue thread can be terminated in the destructor
   bool queue_thread_run;

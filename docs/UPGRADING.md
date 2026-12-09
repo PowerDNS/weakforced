@@ -31,8 +31,11 @@ replication runs the new version.
    * `replfwd`, if you use it;
    * nodes that are started later, e.g. by autoscaling.
 
-   Check the version of each node with `showVersion()` on the console,
-   e.g. `wforce -c -e 'showVersion()'`.
+   Check the version of each node with the `wforce_build_info` metric
+   (and `replfwd_build_info` for replfwd), whose `version` label is
+   the version the node runs; nodes still on 3.2.x don't have it. Or
+   use `showVersion()` on the console, e.g.
+   `wforce -c -e 'showVersion()'`.
 
 2. Enable batching on each node by adding to the config file:
 

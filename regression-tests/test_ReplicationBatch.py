@@ -100,3 +100,6 @@ class TestReplicationBatch(unittest.TestCase):
                 self.assertLess(sent, EVENTS / 5, sibling)
                 # the events counter counts each event of a batch
                 self.assertEqual(self.sent(sibling, "wforce_replication_sent_events_total"), EVENTS, sibling)
+
+            self.assertTrue(any(l.startswith('wforce_build_info{version="') and l.endswith(" 1")
+                                for l in self.metrics()))

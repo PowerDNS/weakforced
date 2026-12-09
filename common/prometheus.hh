@@ -22,6 +22,7 @@
 
 #pragma once
 
+#include "config.h"
 #include "prometheus/registry.h"
 #include "prometheus/text_serializer.h"
 #include "prometheus/counter.h"
@@ -38,6 +39,12 @@ public:
   PrometheusMetrics(const std::string& prefix) : d_registry(wforce::make_unique<Registry>()), d_bb{0.001,0.01,0.1,1}, d_prefix(prefix)
   {
     if (d_registry != nullptr) {
+      BuildGauge()
+        .Name(d_prefix+"_build_info")
+        .Help("The version this daemon was built from, in the version label; the value is always 1")
+        .Register(*d_registry)
+        .Add({{"version", VERSION}})
+        .Set(1);
       auto& wqd_family = BuildHistogram()
         .Name(d_prefix+"_worker_queue_duration_seconds")
         .Help("How many seconds do worker threads have to wait to run?")

@@ -138,7 +138,7 @@ Sibling::Sibling(const ComboAddress& ca,
           }
         }
         if (batch)
-          send(batch->pack(*this, batch_msgs));
+          send(batch->pack(*this, batch_msgs), batch_msgs.size());
         else
           send(msg);
       }
@@ -177,7 +177,7 @@ void Sibling::checkIgnoreSelf(const ComboAddress& ca)
   }
 }
 
-void Sibling::send(const std::string& msg)
+void Sibling::send(const std::string& msg, size_t events)
 {
   if (d_ignoreself)
     return;
@@ -190,6 +190,7 @@ void Sibling::send(const std::string& msg)
     else {
       ++success;
       incPrometheusReplicationSent(rem.toStringWithPort(), true);
+      incPrometheusReplicationSentEvents(rem.toStringWithPort(), events);
     }
   }
   else if (proto == Protocol::TCP) {
@@ -203,6 +204,7 @@ void Sibling::send(const std::string& msg)
         sockp->writen(msg);
         ++success;
         incPrometheusReplicationSent(rem.toStringWithPort(), true);
+        incPrometheusReplicationSentEvents(rem.toStringWithPort(), events);
         break;
       }
       catch (const NetworkError& e) {

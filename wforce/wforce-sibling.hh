@@ -105,7 +105,8 @@ struct Sibling {
   std::atomic<unsigned int> rcvd_fail{0};
   std::atomic<unsigned int> rcvd_success{0};
 
-  void send(const std::string& msg);
+  // events is how many replication events msg carries, for the metrics
+  void send(const std::string& msg, size_t events = 1);
 
   void queueMsg(const std::string& msg);
 

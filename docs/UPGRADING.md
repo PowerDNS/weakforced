@@ -41,6 +41,10 @@ replication runs the new version.
 3. Check the replication metrics:
    * `wforce_replication_sent_total` now counts packets, not events,
      so it drops;
+   * `wforce_replication_sent_events_total` (new) counts the events
+     sent, so it stays the same; divided by
+     `wforce_replication_sent_total{status="ok"}` it gives the average
+     number of events per packet;
    * `wforce_replication_rcvd_total{status="ok"}` still counts
      events, so it stays the same (or rises if events were being
      dropped before);
@@ -49,8 +53,9 @@ replication runs the new version.
      they appear, a sibling still runs an older version.
 
    Dashboards or alerts that compare sent with received replication
-   messages will no longer match, as one counts packets and the other
-   events.
+   messages should use `wforce_replication_sent_events_total` instead
+   of `wforce_replication_sent_total`, as the latter now counts
+   packets.
 
 To roll back, first disable batching on every node, with
 `setSiblingBatch(0, 0)` on the console or by removing it from the config

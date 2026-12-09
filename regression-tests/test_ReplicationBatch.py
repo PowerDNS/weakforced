@@ -62,11 +62,14 @@ class TestReplicationBatch(unittest.TestCase):
     def count(self, node):
         return int(self.post(node, "count", {})["r_attrs"]["count"])
 
-    def sent(self, sibling):
+    def metrics(self):
         r = requests.get("http://127.0.0.1:%d/metrics" % NODES["A"][0], auth=("wforce", "super"))
+        return r.text.splitlines()
+
+    def sent(self, sibling, metric="wforce_replication_sent_total"):
         total = 0
-        for line in r.text.splitlines():
-            if line.startswith("wforce_replication_sent_total{") and sibling in line and 'status="ok"' in line:
+        for line in self.metrics():
+            if line.startswith(metric + "{") and sibling in line and ('status="ok"' in line or "status" not in line):
                 total += float(line.split()[-1])
         return total
 
@@ -95,3 +98,5 @@ class TestReplicationBatch(unittest.TestCase):
                 sent = self.sent(sibling)
                 self.assertGreater(sent, 0, sibling)
                 self.assertLess(sent, EVENTS / 5, sibling)
+                # the events counter counts each event of a batch
+                self.assertEqual(self.sent(sibling, "wforce_replication_sent_events_total"), EVENTS, sibling)

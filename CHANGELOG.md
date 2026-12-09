@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 ### Added
 - Support Redis Sentinel for persistent blacklists/whitelists, with the new `blacklistPersistSentinel`, `blacklistSentinelUsername` and `blacklistSentinelPassword` config functions (and the `whitelist` equivalents)
 - New `setSiblingBatch` config function, to pack several replication events into one packet per sibling (off by default; enable only when all siblings support it, see [docs/UPGRADING.md](docs/UPGRADING.md))
+- New Prometheus metric `wforce_replication_sent_events_total`, the replication events sent per sibling; with `setSiblingBatch`, `wforce_replication_sent_total` counts packets
 
 ### Changed
 - Static blacklist/whitelist entries in the config file are now added once, by the global Lua state. The config file also runs in each `setNumLuaStates` state, which used to add every entry again there (1 + `setNumLuaStates` log lines, replication messages, Redis writes and webhooks per entry). Calls at request time, e.g. from `allow()` or `reset()`, are not affected

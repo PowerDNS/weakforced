@@ -140,8 +140,9 @@ cannot be called inside the allow/report/reset functions:
   delay of a few milliseconds makes no difference to the stats dbs.
   **Only enable batching once every sibling (and replfwd) runs a
   version that supports it**: older versions reject packets with more
-  than one event. The replication sent metrics count packets, the
-  received ones count events. For example:
+  than one event. With batching, wforce_replication_sent_total counts
+  packets, while wforce_replication_sent_events_total and the
+  received metrics count events. For example:
 
         setSiblingBatch(1400, 5)
 

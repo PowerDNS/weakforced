@@ -40,6 +40,10 @@ public:
                            .Name(d_prefix+"_replication_sent_total")
                            .Help("How many replication messages were sent?")
                            .Register(*d_registry));
+      repl_sent_events_family = &(BuildCounter()
+                           .Name(d_prefix+"_replication_sent_events_total")
+                           .Help("How many replication events were sent? With setSiblingBatch a message carries several")
+                           .Register(*d_registry));
       repl_send_queue_err_family = &(BuildCounter()
                            .Name(d_prefix+"_replication_send_queue_error_total")
                            .Help("How many errors trying to add replication messages to the send queue?")
@@ -109,6 +113,7 @@ public:
   void removeReplicationSibling(const std::string& name);
   void removeAllReplicationSiblings();
   void incReplicationSent(const std::string& name, bool success);
+  void incReplicationSentEvents(const std::string& name, size_t count);
   void incReplicationSendQueueErr(const std::string& name);
   void incReplicationRcvd(const std::string& name, bool success);
   void incReplicationRcvdQueueErr(const std::string& name);
@@ -170,6 +175,8 @@ private:
   Family<Counter>* repl_send_queue_err_family;
   std::map<std::string, Counter*> repl_sent_ok_metrics;
   std::map<std::string, Counter*> repl_sent_err_metrics;
+  Family<Counter>* repl_sent_events_family;
+  std::map<std::string, Counter*> repl_sent_events_metrics;
   std::map<std::string, Counter*> repl_send_queue_err_metrics;
   Family<Counter>* repl_rcvd_family;
   Family<Counter>* repl_rcvd_queue_err_family;
@@ -207,6 +214,7 @@ void addPrometheusReplicationSibling(const std::string& name, const std::functio
 void removePrometheusReplicationSibling(const std::string& name);
 void removeAllPrometheusReplicationSiblings();
 void incPrometheusReplicationSent(const std::string& name, bool success);
+void incPrometheusReplicationSentEvents(const std::string& name, size_t count);
 void incPrometheusReplicationSendQueueErr(const std::string& name);
 void incPrometheusReplicationRcvd(const std::string& name, bool success);
 void incPrometheusReplicationRcvdQueueErr(const std::string& name);

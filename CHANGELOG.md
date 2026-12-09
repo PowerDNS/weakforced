@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 - Each blacklist/whitelist add was logged twice
+- Replication messages dropped because the receive queue was full are counted in `wforce_replication_rcvd_queue_error_total`, which used to stay at 0; they were counted in `wforce_replication_send_queue_error_total` for the sibling's IP address (the series without a port)
 
 ## [3.0.0]
 

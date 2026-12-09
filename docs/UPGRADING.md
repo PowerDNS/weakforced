@@ -7,6 +7,15 @@ for the full list of changes.
 
 ## Upgrading from 3.2.x (unreleased)
 
+### Replication receive-queue drops
+
+Replication messages dropped because a node's receive queue was full
+are now counted in `wforce_replication_rcvd_queue_error_total` on that
+node. They used to be counted in
+`wforce_replication_send_queue_error_total`, in the series for the
+sibling's IP address without a port. Alerts or dashboards on dropped
+replication messages should include both metrics.
+
 ### Replication batching (`setSiblingBatch`)
 
 Replication events can now be packed several to a packet with

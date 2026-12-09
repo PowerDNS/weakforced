@@ -65,7 +65,7 @@ void WforcePrometheus::addReplicationSibling(const std::string& name, const std:
                                {"status",  "error"}}));
   repl_rcvd_err_metrics.insert(std::make_pair(name, c));
   c = &(repl_rcvd_queue_err_family->Add({{"sibling", name}}));
-  repl_rcvd_err_metrics.insert(std::make_pair(name, c));
+  repl_rcvd_queue_err_metrics.insert(std::make_pair(name, c));
   c = &(repl_connfail_family->Add({{"sibling", name}}));
   repl_connfail_metrics.insert(std::make_pair(name, c));
   Gauge* g = &(repl_send_queue_size_family->Add({{"sibling", name}}));

@@ -23,6 +23,8 @@
 #pragma once
 #include "replication.pb.h"
 #include <memory>
+#include <string>
+#include <vector>
 
 class AnyReplicationOperation;
 
@@ -63,3 +65,8 @@ private:
 };
 
 void replicateOperation(const ReplicationOperation& rep_op);
+
+// Packs serialized replication messages into one batch message (a single message is returned as is)
+std::string packReplicationBatch(const std::vector<std::string>& msgs);
+// Returns the serialized replication messages in msg: those in a batch, or msg itself
+std::vector<std::string> splitReplicationBatch(const std::string& msg);

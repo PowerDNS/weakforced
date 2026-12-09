@@ -31,9 +31,21 @@
 #include <queue>
 #include <condition_variable>
 #include <atomic>
+#include <chrono>
+#include <functional>
 #include "sholder.hh"
 #include "sstuff.hh"
 #include "sodcrypto.hh"
+
+struct Sibling;
+
+// How queued replication messages are packed into one packet (see setSiblingBatch)
+struct SiblingBatch {
+  size_t max_bytes; // packet size limit
+  std::chrono::milliseconds max_delay; // how long to wait for more messages once one is queued
+  // packs the serialized messages and encrypts the result for the sibling
+  std::function<std::string(Sibling&, const std::vector<std::string>&)> pack;
+};
 
 // Represents a replication destination/source
 // All methods in this class are thread-safe
@@ -66,9 +78,20 @@ struct Sibling {
   // so that replication delays/timeouts don't affect the caller.
   // To use this asynchronous behaviour, queueMsg() must be used.
   // To send synchronously, use send().
+  struct QueueItem {
+    std::string msg;
+    // set if msg is unencrypted and may be packed with the following messages
+    std::shared_ptr<const SiblingBatch> batch;
+    std::chrono::steady_clock::time_point queued;
+  };
   std::mutex queue_mutx;
-  std::queue<std::string> queue;
+  std::queue<QueueItem> queue;
   std::condition_variable queue_cv;
+  // set while collectBatch() waits for more messages: producers then wake the sender only
+  // once the bytes queued meanwhile fill the batch, or for a message that ends it
+  bool batch_waiting = false;
+  size_t batch_room = 0;
+  size_t batch_waiting_bytes = 0;
   size_t max_queue_size;
   std::thread queue_thread; // We hang on to this so that the queue thread can be terminated in the destructor
   bool queue_thread_run;
@@ -82,9 +105,19 @@ struct Sibling {
   std::atomic<unsigned int> rcvd_fail{0};
   std::atomic<unsigned int> rcvd_success{0};
 
-  void send(const std::string& msg);
+  // events is how many replication events msg carries, for the metrics
+  void send(const std::string& msg, size_t events = 1);
 
   void queueMsg(const std::string& msg);
+
+  void queueBatchMsg(const std::string& msg, const std::shared_ptr<const SiblingBatch>& batch);
+
+  void collectBatch(std::unique_lock<std::mutex>& lock, const std::shared_ptr<const SiblingBatch>& batch,
+                    std::vector<std::string>& batch_msgs);
+
+  static constexpr size_t udpMaxBatchBytes = 1400;
+  static constexpr size_t tcpMaxBatchBytes = 65000;
+  static constexpr size_t batchOverhead = 64;
 
   void checkIgnoreSelf(const ComboAddress& ca);
 

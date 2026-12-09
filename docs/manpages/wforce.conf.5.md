@@ -126,6 +126,26 @@ cannot be called inside the allow/report/reset functions:
 
         setMaxSiblingQueueSize(10000)
 
+* setSiblingBatch(\<max bytes\>, \<max delay ms\>) - Pack several
+  replication events into one packet per sibling, instead of sending
+  each event in its own packet. Each sibling's sender takes the events
+  already waiting in its send queue, up to max bytes per packet, and
+  waits up to max delay milliseconds after the first one for more to
+  arrive. With a max delay of 0 nothing waits: at low load packets
+  carry one event as before, and under load they fill up by
+  themselves. The packet size is also capped at 1400 bytes for UDP
+  siblings (the receiver's buffer is 1500 bytes) and 65000 bytes for
+  TCP siblings. A max bytes of 0 disables batching (the default).
+  Events are applied by the receiver as soon as a packet arrives, so a
+  delay of a few milliseconds makes no difference to the stats dbs.
+  **Only enable batching once every sibling (and replfwd) runs a
+  version that supports it**: older versions reject packets with more
+  than one event. With batching, wforce_replication_sent_total counts
+  packets, while wforce_replication_sent_events_total and the
+  received metrics count events. For example:
+
+        setSiblingBatch(1400, 5)
+
 * setJA3AttrName(\<attribute name\>) - Sets the attribute name that will be used
   for determining the JA3 hash. It defaults to `ja3`. Note that a (single-valued) attribute with
   this name must be present in the LoginTuple `attrs` object.

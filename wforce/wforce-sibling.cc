@@ -119,6 +119,8 @@ Sibling::Sibling(const ComboAddress& ca,
       }
       while (true) {
         std::string msg;
+        std::shared_ptr<const SiblingBatch> batch;
+        std::vector<std::string> batch_msgs;
         {
           std::unique_lock<std::mutex> lock(queue_mutx);
           while ((queue.size() == 0) && queue_thread_run) {
@@ -126,10 +128,19 @@ Sibling::Sibling(const ComboAddress& ca,
           }
           if (!queue_thread_run)
             return;
-          msg = std::move(queue.front());
-          queue.pop();
+          batch = queue.front().batch;
+          if (!batch) {
+            msg = std::move(queue.front().msg);
+            queue.pop();
+          }
+          else {
+            collectBatch(lock, batch, batch_msgs);
+          }
         }
-        send(msg);
+        if (batch)
+          send(batch->pack(*this, batch_msgs), batch_msgs.size());
+        else
+          send(msg);
       }
     });
   }
@@ -166,7 +177,7 @@ void Sibling::checkIgnoreSelf(const ComboAddress& ca)
   }
 }
 
-void Sibling::send(const std::string& msg)
+void Sibling::send(const std::string& msg, size_t events)
 {
   if (d_ignoreself)
     return;
@@ -179,6 +190,7 @@ void Sibling::send(const std::string& msg)
     else {
       ++success;
       incPrometheusReplicationSent(rem.toStringWithPort(), true);
+      incPrometheusReplicationSentEvents(rem.toStringWithPort(), events);
     }
   }
   else if (proto == Protocol::TCP) {
@@ -192,6 +204,7 @@ void Sibling::send(const std::string& msg)
         sockp->writen(msg);
         ++success;
         incPrometheusReplicationSent(rem.toStringWithPort(), true);
+        incPrometheusReplicationSentEvents(rem.toStringWithPort(), events);
         break;
       }
       catch (const NetworkError& e) {
@@ -208,6 +221,11 @@ void Sibling::send(const std::string& msg)
 
 void Sibling::queueMsg(const std::string& msg)
 {
+  queueBatchMsg(msg, nullptr);
+}
+
+void Sibling::queueBatchMsg(const std::string& msg, const std::shared_ptr<const SiblingBatch>& batch)
+{
   {
     std::lock_guard<std::mutex> lock(queue_mutx);
     auto queue_size = queue.size();
@@ -216,10 +234,51 @@ void Sibling::queueMsg(const std::string& msg)
       return;
     }
     else {
-      queue.push(msg);
+      queue.push(QueueItem{msg, batch, std::chrono::steady_clock::now()});
+    }
+    if (batch_waiting) {
+      if (batch && batch == queue.front().batch) {
+        batch_waiting_bytes += msg.size() + 4;
+        if (batch_waiting_bytes < batch_room)
+          return;
+      }
+      // the batch is full, or this message ends it: wake the sender once
+      batch_waiting = false;
     }
   }
   queue_cv.notify_one();
+}
+
+// Takes the batchable messages from the front of the queue, up to the packet size limit,
+// waiting up to max_delay after the first one was queued for more to arrive
+void Sibling::collectBatch(std::unique_lock<std::mutex>& lock, const std::shared_ptr<const SiblingBatch>& batch,
+                           std::vector<std::string>& batch_msgs)
+{
+  // the receiver reads UDP packets into a 1500 byte buffer, TCP ones have a 16 bit length
+  size_t max_bytes = std::min(batch->max_bytes, proto == Protocol::UDP ? udpMaxBatchBytes : tcpMaxBatchBytes);
+  // room for the encryption nonce and MAC and the protobuf framing
+  size_t limit = max_bytes > batchOverhead ? max_bytes - batchOverhead : 0;
+  auto deadline = queue.front().queued + batch->max_delay;
+  size_t bytes = 0;
+
+  while (true) {
+    while (!queue.empty() && queue.front().batch == batch) {
+      // protobuf adds a tag and a length to each message
+      size_t msg_bytes = queue.front().msg.size() + 4;
+      if (!batch_msgs.empty() && bytes + msg_bytes > limit)
+        return;
+      bytes += msg_bytes;
+      batch_msgs.push_back(std::move(queue.front().msg));
+      queue.pop();
+    }
+    if (!queue.empty() || !queue_thread_run || std::chrono::steady_clock::now() >= deadline)
+      return;
+    batch_waiting = true;
+    batch_room = limit > bytes ? limit - bytes : 0;
+    batch_waiting_bytes = 0;
+    queue_cv.wait_until(lock, deadline);
+    batch_waiting = false;
+  }
 }
 
 // Utility functions for managing siblings

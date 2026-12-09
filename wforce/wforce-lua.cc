@@ -248,6 +248,15 @@ vector<std::function<void(void)>> setupLua(bool client, bool multi_lua, LuaConte
     c_lua.writeFunction("setMaxSiblingQueueSize", [](unsigned int size) {});
   }
 
+  if (!multi_lua) {
+    c_lua.writeFunction("setSiblingBatch", [](unsigned int max_bytes, unsigned int max_delay_ms) {
+      g_replication.setBatch(max_bytes, max_delay_ms);
+    });
+  }
+  else {
+    c_lua.writeFunction("setSiblingBatch", [](unsigned int max_bytes, unsigned int max_delay_ms) {});
+  }
+
   if (!multi_lua && !client) {
     c_lua.writeFunction("addSibling", [](const std::string& address) {
       (void)addSibling(address, g_replication.getSiblings(), g_outputBuffer);

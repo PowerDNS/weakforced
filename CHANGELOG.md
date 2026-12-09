@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 
 ### Added
 - Support Redis Sentinel for persistent blacklists/whitelists, with the new `blacklistPersistSentinel`, `blacklistSentinelUsername` and `blacklistSentinelPassword` config functions (and the `whitelist` equivalents)
+- New `setSiblingBatch` config function, to pack several replication events into one packet per sibling (off by default; enable only when all siblings support it, see [docs/UPGRADING.md](docs/UPGRADING.md))
+- New Prometheus metric `wforce_replication_sent_events_total`, the replication events sent per sibling; with `setSiblingBatch`, `wforce_replication_sent_total` counts packets
+- New Prometheus metric `<prefix>_build_info` (`wforce_build_info`, `trackalert_build_info`, `replfwd_build_info`), always 1, with the version in the `version` label
 
 ### Changed
 - Static blacklist/whitelist entries in the config file are now added once, by the global Lua state. The config file also runs in each `setNumLuaStates` state, which used to add every entry again there (1 + `setNumLuaStates` log lines, replication messages, Redis writes and webhooks per entry). Calls at request time, e.g. from `allow()` or `reset()`, are not affected
@@ -16,6 +19,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 - Each blacklist/whitelist add was logged twice
+- Replication messages dropped because the receive queue was full are counted in `wforce_replication_rcvd_queue_error_total`, which used to stay at 0; they were counted in `wforce_replication_send_queue_error_total` for the sibling's IP address (the series without a port)
 
 ## [3.0.0]
 

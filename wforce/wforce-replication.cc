@@ -85,6 +85,14 @@ void WforceReplication::replicateOperation(const ReplicationOperation& rep_op)
   string msg = rep_op.serialize();
   string default_packet, sibling_packet;
 
+  auto batch = std::atomic_load(&d_batch);
+  if (batch) {
+    // the sibling threads pack and encrypt
+    for (auto& s : *siblings)
+      s->queueBatchMsg(msg, batch);
+    return;
+  }
+
   encryptMsg(msg, default_packet);
 
   for(auto& s : *siblings) {
@@ -100,6 +108,24 @@ void WforceReplication::replicateOperation(const ReplicationOperation& rep_op)
     else
       s->queueMsg(default_packet);
   }
+}
+
+void WforceReplication::setBatch(size_t max_bytes, unsigned int max_delay_ms)
+{
+  std::shared_ptr<const SiblingBatch> batch;
+  if (max_bytes > 0) {
+    auto pack = [this](Sibling& s, const std::vector<std::string>& msgs) {
+      std::string msg = packReplicationBatch(msgs);
+      std::string packet;
+      if (s.d_has_key && s.d_key != d_key)
+        encryptMsgWithKey(msg, packet, s.d_key, s.d_nonce, s.mutx);
+      else
+        encryptMsg(msg, packet);
+      return packet;
+    };
+    batch = std::make_shared<const SiblingBatch>(SiblingBatch{max_bytes, std::chrono::milliseconds(max_delay_ms), pack});
+  }
+  std::atomic_store(&d_batch, batch);
 }
 
 bool WforceReplication::checkConnFromSibling(const ComboAddress& remote,
@@ -145,19 +171,21 @@ void WforceReplication::startReplicationWorkerThreads()
             sqi = std::move(this->d_sibling_queue.front());
             this->d_sibling_queue.pop();
           }
-          ReplicationOperation rep_op;
-          if (rep_op.unserialize(sqi.msg) != false) {
-            rep_op.applyOperation();
-            sqi.recv_sibling->rcvd_success++;
-            // note no port because it can be ephemeral
-            // (thus rcvd stats are tracked only on a per-IP basis)
-            incPrometheusReplicationRcvd(sqi.remote.toString(), true);
-          }
-          else {
-            errlog("Invalid replication operation received from %s", sqi.remote.toString());
-            sqi.recv_sibling->rcvd_fail++;
-            incPrometheusReplicationRcvd(sqi.remote.toString(), false);
+          for (const auto& msg : splitReplicationBatch(sqi.msg)) {
+            ReplicationOperation rep_op;
+            if (rep_op.unserialize(msg) != false) {
+              rep_op.applyOperation();
+              sqi.recv_sibling->rcvd_success++;
+              // note no port because it can be ephemeral
+              // (thus rcvd stats are tracked only on a per-IP basis)
+              incPrometheusReplicationRcvd(sqi.remote.toString(), true);
+            }
+            else {
+              errlog("Invalid replication operation received from %s", sqi.remote.toString());
+              sqi.recv_sibling->rcvd_fail++;
+              incPrometheusReplicationRcvd(sqi.remote.toString(), false);
 
+            }
           }
         }
       });
@@ -171,7 +199,7 @@ void WforceReplication::parseReceivedReplicationMsg(const std::string& msg, cons
   {
     std::lock_guard<std::mutex> lock(d_sibling_queue_mutex);
     if (d_sibling_queue.size() >= d_max_sibling_queue_size) {
-      incPrometheusReplicationSendQueueErr(remote.toString());
+      incPrometheusReplicationRcvdQueueErr(remote.toString());
       return;
     }
     else {

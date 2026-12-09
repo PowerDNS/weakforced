@@ -54,6 +54,8 @@ void WforcePrometheus::addReplicationSibling(const std::string& name, const std:
   c = &(repl_sent_family->Add({{"sibling", name},
                                {"status",  "error"}}));
   repl_sent_err_metrics.insert(std::make_pair(name, c));
+  c = &(repl_sent_events_family->Add({{"sibling", name}}));
+  repl_sent_events_metrics.insert(std::make_pair(name, c));
   c = &(repl_send_queue_err_family->Add({{"sibling", name}}));
   repl_send_queue_err_metrics.insert(std::make_pair(name, c));
   c = &(repl_rcvd_family->Add({{"sibling", name},
@@ -63,7 +65,7 @@ void WforcePrometheus::addReplicationSibling(const std::string& name, const std:
                                {"status",  "error"}}));
   repl_rcvd_err_metrics.insert(std::make_pair(name, c));
   c = &(repl_rcvd_queue_err_family->Add({{"sibling", name}}));
-  repl_rcvd_err_metrics.insert(std::make_pair(name, c));
+  repl_rcvd_queue_err_metrics.insert(std::make_pair(name, c));
   c = &(repl_connfail_family->Add({{"sibling", name}}));
   repl_connfail_metrics.insert(std::make_pair(name, c));
   Gauge* g = &(repl_send_queue_size_family->Add({{"sibling", name}}));
@@ -88,6 +90,11 @@ void WforcePrometheus::removeReplicationSiblingNoLock(const std::string& name)
   if (c != repl_sent_err_metrics.end()) {
     repl_sent_family->Remove(c->second);
     repl_sent_err_metrics.erase(name);
+  }
+  c = repl_sent_events_metrics.find(name);
+  if (c != repl_sent_events_metrics.end()) {
+    repl_sent_events_family->Remove(c->second);
+    repl_sent_events_metrics.erase(name);
   }
   c = repl_send_queue_err_metrics.find(name);
   if (c != repl_send_queue_err_metrics.end()) {
@@ -157,6 +164,15 @@ void WforcePrometheus::incReplicationSent(const std::string& name, bool success)
     if (i != repl_sent_err_metrics.end()) {
       i->second->Increment();
     }
+  }
+}
+
+void WforcePrometheus::incReplicationSentEvents(const std::string& name, size_t count)
+{
+  std::lock_guard<std::mutex> lock(repl_mutx);
+  auto i = repl_sent_events_metrics.find(name);
+  if (i != repl_sent_events_metrics.end()) {
+    i->second->Increment(count);
   }
 }
 
@@ -351,6 +367,13 @@ void incPrometheusReplicationSent(const std::string& name, bool success)
 {
   if (wforce_prom_metrics != nullptr) {
     wforce_prom_metrics->incReplicationSent(name, success);
+  }
+}
+
+void incPrometheusReplicationSentEvents(const std::string& name, size_t count)
+{
+  if (wforce_prom_metrics != nullptr) {
+    wforce_prom_metrics->incReplicationSentEvents(name, count);
   }
 }
 

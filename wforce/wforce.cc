@@ -968,6 +968,7 @@ char* my_generator(const char* text, int state)
       "removeSibling(",
       "setSiblingConnectTimeout(",
       "setMaxSiblingQueueSize(",
+      "setSiblingBatch(",
       "setMinSyncHostUptime(",
       "setNumSiblingThreads(",
       "setCustomEndpoint(",

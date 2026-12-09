@@ -71,6 +71,30 @@ bool ReplicationOperation::unserialize(const std::string& str)
   return retval;
 }
 
+std::string packReplicationBatch(const std::vector<std::string>& msgs)
+{
+  if (msgs.size() == 1)
+    return msgs[0];
+
+  WforceReplicationMsg msg;
+  msg.set_rep_type(WforceReplicationMsg_RepType_NoneType);
+  msg.set_rep_op(std::string());
+  for (const auto& m : msgs)
+    msg.add_batch_msgs(m);
+
+  std::string ret_str;
+  msg.SerializeToString(&ret_str);
+  return ret_str;
+}
+
+std::vector<std::string> splitReplicationBatch(const std::string& str)
+{
+  WforceReplicationMsg msg;
+  if (msg.ParseFromString(str) && msg.batch_msgs_size() > 0)
+    return std::vector<std::string>(msg.batch_msgs().begin(), msg.batch_msgs().end());
+  return std::vector<std::string>{str};
+}
+
 void ReplicationOperation::applyOperation()
 {
   if (rep_op != nullptr)

@@ -25,7 +25,11 @@ class TestBasics(ApiTestCase):
 
     def trigger_log_entry(self, cmd):
         for i in range(20):
-            out = self.writeCmdToConsole3(cmd).decode()
+            try:
+                out = self.writeCmdToConsole3(cmd).decode()
+            except subprocess.CalledProcessError as e:
+                # the console exits with an error until wforce is listening
+                out = e.output.decode()
             if "Connection refused" not in out:
                 break
             time.sleep(1)

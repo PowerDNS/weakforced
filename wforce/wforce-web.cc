@@ -25,6 +25,8 @@
 #include "json11.hpp"
 #include "ext/incbin/incbin.h"
 #include "dolog.hh"
+#include <cmath>
+#include <limits>
 #include <chrono>
 #include <thread>
 #include <sstream>
@@ -466,7 +468,14 @@ void parseAddDelBLWLEntryCmd(const drogon::HttpRequestPtr& req,
       }
       if (addCmd) {
         if (!msg["expire_secs"].is_null()) {
-          bl_seconds = msg["expire_secs"].int_value();
+          // int_value() overflows above 2^31 - 1; allow what the Lua functions allow
+          double expire_secs = msg["expire_secs"].number_value();
+          if (!(expire_secs >= 0 && expire_secs <= std::numeric_limits<unsigned int>::max()) ||
+              expire_secs != std::floor(expire_secs)) {
+            throw std::runtime_error("expire_secs must be a whole number from 0 to " +
+                                     std::to_string(std::numeric_limits<unsigned int>::max()));
+          }
+          bl_seconds = static_cast<unsigned int>(expire_secs);
         }
         else {
           throw std::runtime_error("Missing mandatory expire_secs field");

@@ -37,6 +37,8 @@
 #include <hiredis/hiredis_ssl.h>
 #endif
 #include <algorithm>
+#include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <ostream>
 #include <sys/types.h>
@@ -188,7 +190,7 @@ void BlackWhiteListDB::addEntryInternal(const std::string& key, time_t seconds, 
     Json jobj = Json::object{{"key",         key},
                              {type_name,     BLWLTypeToName(blwl_type)},
                              {"reason",      reason},
-                             {"expire_secs", (int) seconds},
+                             {"expire_secs", static_cast<double>(seconds)},
                              {"type",        "wforce_addblwl"}};
     for (const auto& h: g_webhook_db.getWebHooksForEvent(event_name)) {
       if (auto hs = h.lock())
@@ -1100,8 +1102,9 @@ BlackWhiteListDB::addPersistEntry(const std::string& key, time_t seconds, BLWLTy
   bool new_connection = false;
   for (int attempt = 0; attempt < 2 && checkSetupContext(&new_connection); ++attempt) {
     bool retry = false;
-    redisReply* reply = (redisReply*) redisCommand(redis_context, "SET %s %b EX %d", redis_key_s.str().c_str(),
-                                                   redis_value_s.str().c_str(), redis_value_s.str().length(), seconds);
+    redisReply* reply = (redisReply*) redisCommand(redis_context, "SET %s %b EX %lld", redis_key_s.str().c_str(),
+                                                   redis_value_s.str().c_str(), redis_value_s.str().length(),
+                                                   static_cast<long long>(seconds));
     if (reply != NULL) {
       if (reply->type == REDIS_REPLY_ERROR) {
         errlog("addPersistEntry: Error adding %s to persistent redis BlackWhiteListDB (%s)", key, reply->str);
@@ -1166,12 +1169,13 @@ bool BlackWhiteListDB::loadPersistEntries()
     unsigned int num_entries = 0;
     if (checkSetupContext()) {
       bool end_it = false;
-      unsigned int count_it = 0;
+      // a SCAN cursor is a 64-bit number; keep it as the string Redis returns
+      std::string cursor = "0";
 
       while (end_it != true) {
-        std::ostringstream oss;
-        oss << "SCAN %d MATCH " << redis_prefix << ":* COUNT 1000";
-        redisReply* reply = (redisReply*) redisCommand(redis_context, oss.str().c_str(), count_it);
+        std::string match = redis_prefix + ":*";
+        redisReply* reply = (redisReply*) redisCommand(redis_context, "SCAN %s MATCH %s COUNT 1000",
+                                                       cursor.c_str(), match.c_str());
         if (reply != NULL) {
           if (reply->type == REDIS_REPLY_ERROR) {
             errlog("loadPersistEntries: Error scanning keys in persistent redis BlackWhiteListDB (%s)", reply->str);
@@ -1180,8 +1184,8 @@ bool BlackWhiteListDB::loadPersistEntries()
           else if (reply->type == REDIS_REPLY_ARRAY) {
             if (reply->elements == 2) {
               redisReply* rcounter = reply->element[0];
-              count_it = std::stoi(rcounter->str);
-              if (count_it == 0) {
+              cursor = std::string(rcounter->str, rcounter->len);
+              if (cursor == "0") {
                 end_it = true;
               }
               redisReply* keys = reply->element[1];
@@ -1213,8 +1217,23 @@ bool BlackWhiteListDB::loadPersistEntries()
                     pair<string, string> valsplit = splitField(valstr, ':');
                     std::string blwl_name = keysplit.first;
                     std::string blwl_key = keysplit.second;
-                    time_t blwl_seconds = std::stoi(valsplit.first) - time(NULL);
                     std::string blwl_reason = valsplit.second;
+                    // the value holds the absolute expiry time, which needs 64 bits after 2038
+                    char* end = nullptr;
+                    errno = 0;
+                    long long expiry = std::strtoll(valsplit.first.c_str(), &end, 10);
+                    if (valsplit.first.empty() || *end != '\0' || errno == ERANGE) {
+                      errlog("loadPersistEntries: Ignoring key %s in persistent redis BlackWhiteListDB with an invalid expiry time (%s)",
+                             keystr, valsplit.first);
+                      freeReplyObject(get_reply);
+                      continue;
+                    }
+                    time_t blwl_seconds = static_cast<time_t>(expiry) - time(nullptr);
+                    if (blwl_seconds <= 0) {
+                      // expired, Redis will remove it
+                      freeReplyObject(get_reply);
+                      continue;
+                    }
 
                     BLWLType blwl_type = BLWLNameToType(blwl_name);
                     switch (blwl_type) {

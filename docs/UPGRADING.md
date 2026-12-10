@@ -7,6 +7,27 @@ for the full list of changes.
 
 ## Upgrading from 3.2.x (unreleased)
 
+### Stats DB counts of busy keys
+
+A bug present since 1.0.0 made the stats DBs (`newStringStatsDB`,
+`newShardedStringStatsDB`) undercount keys that are read or written
+often, e.g. the IP address or login of a steady client or of a slow
+password-guessing attack. Such keys typically counted about half of
+their real value, sometimes much less, and differently on each node.
+Keys used now and then, and short bursts, were mostly not affected.
+
+The counts are now exact, so busy keys count up to about twice as high
+as before. Policies whose thresholds were tuned on real traffic with an
+earlier version may now trigger more often:
+
+* review those thresholds, in particular for steady senders;
+* after upgrading, watch how often each policy triggers (for example
+  the allow status metrics, `wforce_allow_status_total`) and compare
+  with before.
+
+Thresholds set from the policy's intent (e.g. "more than 600 failed
+logins per hour") now behave as configured.
+
 ### Replication receive-queue drops
 
 Replication messages dropped because a node's receive queue was full

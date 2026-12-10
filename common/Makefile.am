@@ -102,7 +102,8 @@ testrunner_SOURCES = \
 	testrunner.cc \
 	test-minicurl.cc \
 	test-serialize.cc \
-	test-crypto.cc
+	test-crypto.cc \
+	test-twmap.cc
 
 EXTRA_testrunner_DEPENDENCIES = \
 	$(EXT_LIBS) libweakforce.la

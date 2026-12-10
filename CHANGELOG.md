@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 - Persistent blacklist/whitelist writes are retried once on a new connection if redis returns a `READONLY` error or an existing connection was dropped, e.g. during a failover
 
 ### Fixed
+- **Stats DBs undercounted keys that are read or written often** (see [docs/UPGRADING.md](docs/UPGRADING.md)): a key's old windows were cleaned up to one window late after the ring of windows wrapped, and then together with the data written since. Depending on when the key was first used, every window lost the data of its first part, so busy keys counted typically about half, sometimes much less, and briefly up to about 20% too much. Present since 1.0.0
 - Each blacklist/whitelist add was logged twice
 - Replication messages dropped because the receive queue was full are counted in `wforce_replication_rcvd_queue_error_total`, which used to stay at 0; they were counted in `wforce_replication_send_queue_error_total` for the sibling's IP address (the series without a port)
 - wforce hung at start-up, without listening, if a persistent blacklist/whitelist entry expired after 2038-01-19 03:14:07 UTC (today any entry added for more than about 11 years): the expiry time stored in Redis was parsed as a 32-bit number. It is now parsed as 64 bits; entries with an invalid expiry time are skipped with an error instead of stopping the load

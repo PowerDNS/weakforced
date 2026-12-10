@@ -738,6 +738,7 @@ catch(const LuaContext::ExecutionErrorException& e) {
  }
  catch(std::exception &e) {
    errlog("Fatal error: %s", e.what());
+   _exit(EXIT_FAILURE);
  }
  catch(WforceException &ae) {
    errlog("Fatal wforce error: %s", ae.reason);

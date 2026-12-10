@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 ### Fixed
 - Each blacklist/whitelist add was logged twice
 - Replication messages dropped because the receive queue was full are counted in `wforce_replication_rcvd_queue_error_total`, which used to stay at 0; they were counted in `wforce_replication_send_queue_error_total` for the sibling's IP address (the series without a port)
+- wforce hung at start-up, without listening, if a persistent blacklist/whitelist entry expired after 2038-01-19 03:14:07 UTC (today any entry added for more than about 11 years): the expiry time stored in Redis was parsed as a 32-bit number. It is now parsed as 64 bits; entries with an invalid expiry time are skipped with an error instead of stopping the load
+- Persistent blacklist/whitelist entries added for more than 2147483647 seconds were not stored in Redis; the REST API accepted `expire_secs` above that but stored a wrong value, and now accepts up to 4294967295 (as the Lua functions do) and refuses larger values; the `expire_secs` of blacklist/whitelist webhooks is no longer truncated
+- wforce, trackalert and replfwd no longer hang instead of exiting after a fatal start-up error
 
 ## [3.0.0]
 

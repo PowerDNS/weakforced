@@ -438,8 +438,13 @@ protected:
     std::time(&now);
     expire_diff = window_size * num_windows;
 
-    // optimization - only clean windows if they need cleaning
-    if ((now-last_cleaned) < window_size)
+    // optimization - only clean windows if they need cleaning. A window's timestamp is
+    // its start (see update_write_timestamp()), so windows only expire when a new window
+    // period starts: cleaning once per window period is enough. (Waiting window_size
+    // seconds since the last clean instead left the window that comes round again holding
+    // data a full ring old, and then erased it with the new data written meanwhile.)
+    if (last_cleaned != 0 &&
+        (now - start_time) / window_size == (last_cleaned - start_time) / window_size)
       return;
 
     for (TWStatsBuf::iterator i = stats_array.begin(); i != stats_array.end(); ++i) {

@@ -785,8 +785,13 @@ cannot be called inside the allow/report/reset functions:
 * setSyncTimeout(\<seconds\>) - How long to wait for a sync host to
   finish sending its DBs. If it doesn't finish in time, or reports that
   the sync failed, the next sync host is tried; if none succeeds,
-  wforce starts with empty DBs (as when no sync host is up). Until
-  then, readyz returns 503. Defaults to 600. For example:
+  wforce starts with the entries received so far. A sync that timed
+  out may still be sending, and its entries keep being applied while
+  wforce is already serving requests. Until then, readyz returns 503.
+  Defaults to 600. A sync takes about as long as sending the StatsDBs
+  over the network (for example about 460 MB for 2 million keys with
+  two int fields), so set it higher for large DBs or slow links. For
+  example:
 
         setSyncTimeout(300)
 

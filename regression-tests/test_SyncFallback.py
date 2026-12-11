@@ -51,6 +51,12 @@ addSyncHost("http://127.0.0.1:%d", "super", "127.0.0.1:4032", "http://127.0.0.1:
 addSyncHost("http://127.0.0.1:%d", "super", "127.0.0.1:4032", "http://127.0.0.1:%d")
 addSyncHost("http://127.0.0.1:%d", "super", "127.0.0.1:4032", "http://127.0.0.1:%d")
 """ % (SILENT_PORT, NEW_PORT, FAILING_PORT, NEW_PORT, SOURCE_PORT, NEW_PORT))
+# Only a sync host that never finishes: the new node starts anyway after the timeout.
+NEW_TIMEOUT = COMMON % (NEW_PORT, KEY, 4032, 4031, """
+setMinSyncHostUptime(0)
+setSyncTimeout(2)
+addSyncHost("http://127.0.0.1:%d", "super", "127.0.0.1:4032", "http://127.0.0.1:%d")
+""" % (SILENT_PORT, NEW_PORT))
 
 
 def fake_sync_host(port, fail):
@@ -134,3 +140,19 @@ class TestSyncFallback(unittest.TestCase):
                 output = f.read()
             self.assertIn("sync host http://127.0.0.1:%d did not finish within 3 seconds" % SILENT_PORT, output)
             self.assertIn("sync host http://127.0.0.1:%d could not send its DBs" % FAILING_PORT, output)
+
+    def test_SyncTimeout(self):
+        with tempfile.TemporaryDirectory(dir=".") as tmpdir, ExitStack() as stack:
+            stack.callback(fake_sync_host(SILENT_PORT, False).shutdown)
+            log = self.start(stack, tmpdir, "new", NEW_TIMEOUT, NEW_PORT)
+            ready = False
+            for _ in range(20):
+                if requests.get("http://127.0.0.1:%d/command/readyz" % NEW_PORT).status_code == 200:
+                    ready = True
+                    break
+                time.sleep(0.5)
+            self.assertTrue(ready)
+
+            with open(log) as f:
+                output = f.read()
+            self.assertIn("no sync host finished sending its DBs, starting with the entries received so far", output)

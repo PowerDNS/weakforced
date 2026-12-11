@@ -696,7 +696,7 @@ unsigned int checkHostUptime(const std::string& url, const std::string& password
 }
 
 // Waits for the sync host to call syncDone; false if it failed or timed out
-static bool waitForSync(const std::string& sync_host)
+static bool waitForSync(const std::string& sync_host, bool& timed_out)
 {
   for (unsigned int i = 0; i < g_sync_data.sync_timeout; i++) {
     if (g_ping_up)
@@ -708,12 +708,14 @@ static bool waitForSync(const std::string& sync_host)
     sleep(1);
   }
   errlog("checkSyncHosts: sync host %s did not finish within %d seconds", sync_host, g_sync_data.sync_timeout);
+  timed_out = true;
   return false;
 }
 
 void checkSyncHosts()
 {
   bool found_sync_host = false;
+  bool timed_out = false;
   std::string key = g_replication.getEncryptionKey();
 
   for (auto i : g_sync_data.sync_hosts) {
@@ -738,7 +740,7 @@ void checkSyncHosts()
           std::string status = msg["status"].string_value();
           if (status == "ok") {
             infolog("checkSyncHosts: Successful request to synchronize DBs with sync host: %s", sync_host);
-            if (waitForSync(sync_host)) {
+            if (waitForSync(sync_host, timed_out)) {
               found_sync_host = true;
               break;
             }
@@ -758,8 +760,11 @@ void checkSyncHosts()
   }
   // If we didn't find a sync host we can't warm up
   if (found_sync_host == false) {
-    if (!g_sync_data.sync_hosts.empty())
-      errlog("checkSyncHosts: no sync host could send its DBs, starting with empty DBs");
+    // a sync that timed out may still be sending, and its entries keep being applied
+    if (timed_out)
+      errlog("checkSyncHosts: no sync host finished sending its DBs, starting with the entries received so far; a sync still running keeps adding entries");
+    else if (!g_sync_data.sync_hosts.empty())
+      errlog("checkSyncHosts: no sync host could send its DBs, starting with the entries received so far");
     g_ping_up = true;
   }
 }

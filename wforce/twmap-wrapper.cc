@@ -439,6 +439,16 @@ void TWStringStatsDBWrapper::endDBDump(VTWPtr::const_iterator& sdbp) const
   (*sdbp)->endDBDump();
 }
 
+std::vector<std::string> TWStringStatsDBWrapper::getKeys(VTWPtr::const_iterator& sdbp) const
+{
+  return (*sdbp)->getKeys();
+}
+
+bool TWStringStatsDBWrapper::DBDumpKey(VTWPtr::const_iterator& sdbp, const std::string& key, TWStatsDBDumpEntry& entry) const
+{
+  return (*sdbp)->DBDumpKey(key, entry);
+}
+
 void TWStringStatsDBWrapper::restoreEntry(const std::string& key, std::map<std::string, std::pair<std::time_t, TWStatsBufSerial>>& entry)
 {
   std::shared_ptr<TWStatsDB<std::string>> sdbp = sdbvp->at(getShardIndex(key));

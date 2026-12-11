@@ -76,8 +76,7 @@ void ReplfwdReplication::startReplicationWorkerThreads()
             while (d_sibling_queue.empty()) {
               d_sibling_queue_cv.wait(lock);
             }
-            sqi = std::move(d_sibling_queue.front());
-            d_sibling_queue.pop();
+            popSiblingQueue(sqi);
           }
           for (const auto& msg : splitReplicationBatch(sqi.msg)) {
             ReplicationOperation rep_op;

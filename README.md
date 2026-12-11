@@ -518,6 +518,119 @@ Address                             Send Successes  Send Failures  Rcv Successes
 With this setup, several wforces are all kept in sync, and can be load
 balanced behind (for example) haproxy, which incidentally can also offer SSL.
 
+DB synchronization at startup
+-----------------------------
+Replication only shares changes made while a node is running. A node
+that starts (or restarts) has empty stats dbs, so until their time
+windows fill up again, rules based on them (e.g. failed logins per IP in
+the last hour) see lower counts on that node than on the others. To avoid
+this, a starting node can copy the stats dbs of a node that is already
+running, called its sync host.
+
+**Configuration**, on the starting node:
+
+```lua
+setKey("Ay9KXgU3g4ygK+qWT0Ut4gH8PPz02gbtPeXWPdjD0HE=")
+webserver("10.2.1.1:8084", "super")
+siblingListener("10.2.1.1:4001")
+addSibling("10.2.3.1:4001")
+addSibling("10.2.3.2:4001")
+-- tried in this order: the sync host's webserver, its password,
+-- where the sync host sends the data (our siblingListener) and
+-- where it tells us that it has finished (our webserver)
+addSyncHost("https://10.2.3.1:8084", "super", "10.2.1.1:4001", "https://10.2.1.1:8084")
+addSyncHost("https://10.2.3.2:8084", "super", "10.2.1.1:4001", "https://10.2.1.1:8084")
+setMinSyncHostUptime(1800)
+setSyncTimeout(600)
+```
+
+Requirements:
+
+* Every sync host must be in the starting node's sibling list: the data
+  arrives on the sibling listener (over TCP, on the same port as the UDP
+  replication), which only accepts connections from siblings. The
+  starting node should also be in the sync hosts' sibling lists, so that
+  it receives their live changes during and after the sync.
+* The stats dbs must be defined with the same names and fields on both
+  nodes. Data for a db that the starting node doesn't have is skipped
+  (logged as "Could not find db"). Use the same `twSetMaxSize()` too: a
+  stats db holds 524288 keys by default and drops the oldest keys beyond
+  its maximum.
+
+**What happens**:
+
+1. The starting node reads its configuration and starts its listeners and
+   webserver. It then goes through the sync hosts in the order they were
+   added. Until it has finished, `readyz` returns 503 and `ping` returns
+   "warmup". The node already processes requests sent to it, so use
+   `readyz` to keep it out of the load balancer until then.
+2. For each sync host it asks for its uptime (the `stats` command) and
+   skips hosts that have not been up for longer than
+   `setMinSyncHostUptime()` seconds, or that don't answer.
+3. It sends `syncDBs` to the first suitable host, with the replication
+   address, the callback address, its webserver password and its
+   encryption key.
+4. The sync host sends every key of every stats db (whether replication
+   is enabled for that db or not), with all its fields and time windows,
+   over one TCP connection to the replication address, encrypted with the
+   starting node's key. It locks each key only while copying it, so it
+   keeps serving its own requests during the sync. If the starting node
+   applies the data more slowly than it arrives, its receive queue fills
+   up and TCP slows the sync host down; nothing is dropped.
+5. The starting node applies each key as it arrives, replacing the
+   fields it already had for that key.
+6. When it has sent everything, the sync host calls the starting node's
+   callback address (`syncDone`) and the node becomes ready. If the sync
+   fails (for example the connection breaks), the sync host reports that
+   instead, and the starting node tries the next sync host.
+7. If a sync host doesn't finish within `setSyncTimeout()` seconds
+   (default 600), the starting node tries the next one. If no sync host
+   finishes, or none is suitable, the node becomes ready anyway, with the
+   entries received so far. A sync that timed out may still be running:
+   its entries keep being applied while the node already serves requests.
+
+**Changes during the sync**: changes made on the other nodes while the
+sync runs reach the starting node through normal replication, if it is
+in their sibling lists. For keys changed during the sync, counts on the
+starting node can be slightly off: a change that arrives just before the
+key's copy is overwritten by it, and a change from a third node can be
+counted twice if the sync host's copy already contained it. While a large
+sync fills the starting node's receive queue, changes arriving over UDP
+can be dropped (counted in `wforce_replication_rcvd_queue_error_total`);
+changes from TCP siblings wait instead.
+
+**What is not synchronized**: only stats dbs are copied. Blacklist and
+whitelist entries are restored from Redis if persistence is configured
+(see `blacklistPersistDB()` and `whitelistPersistDB()`), and data kept
+in Lua (tables, custom stats) starts empty.
+
+**How long it takes**: about as long as sending the stats dbs over the
+network, so it grows with the number of keys, their fields and windows,
+and the speed of the link between the nodes. Each key carries all its
+fields and windows, and hll and countmin fields are much larger than int
+fields. Set `setSyncTimeout()` above the time a full sync
+takes, otherwise the node starts with partial counts. The sync host
+sends with one thread per sync and needs CPU to serialize and encrypt
+every key.
+
+**Security**: the starting node's encryption key and webserver password
+are sent to the sync host in the `syncDBs` request, so use https sync
+host addresses (or an HTTPS proxy in front of the webserver).
+
+**Logs**: on the starting node, `checkSyncHosts:` messages say which
+sync host was asked and whether it finished, failed ("could not send its
+DBs") or timed out ("did not finish within N seconds"). On the sync
+host, "Synchronizing DBs to: ..." messages give the start, the number of
+entries sent ("Synced N entries") or the error, and the result of the
+callback.
+
+**Mixed versions**: sync hosts running wforce 3.2 or older lock a whole
+shard while sending it, which stalls their own requests during a slow
+sync, and report a failed sync as finished, so the starting node becomes
+ready with partial data. Starting nodes running 3.2 or older have no
+timeout (they wait until the sync host calls back) and become ready even
+after a failed sync.
+
 GeoIP2 Support
 -------------
 

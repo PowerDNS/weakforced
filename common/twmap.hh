@@ -566,6 +566,28 @@ public:
     }
     return false;
   }
+  // A copy of the keys, so that a dump can look up each one with DBDumpKey()
+  // instead of holding the lock for the whole dump
+  std::vector<T> getKeys() const
+  {
+    std::lock_guard<std::mutex> lock(mutx);
+    return std::vector<T>(key_tracker.cbegin(), key_tracker.cend());
+  }
+  // Like DBDumpEntry(), but takes the lock itself; false if the key has gone
+  bool DBDumpKey(const T& key, TWStatsDBDumpEntry& entry) const
+  {
+    std::lock_guard<std::mutex> lock(mutx);
+    const auto it = stats_db.find(key);
+    if (it == stats_db.end())
+      return false;
+    for (auto fm = it->second.second.begin(); fm != it->second.second.end(); ++fm) {
+      TWStatsBufSerial sbs;
+      std::time_t stime;
+      fm->second->dump(sbs, stime);
+      entry.emplace(std::make_pair(fm->first, std::make_pair(stime, std::move(sbs))));
+    }
+    return true;
+  }
   // This returns counts for each of the windows rather than the serialized
   // internal data which DBDumpEntry returns
   bool DBGetEntry(typename TWKeyTrackerType::const_iterator& i,

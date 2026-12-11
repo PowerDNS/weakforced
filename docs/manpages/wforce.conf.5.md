@@ -763,7 +763,10 @@ cannot be called inside the allow/report/reset functions:
   configured in webserver and defaults to 8084). N.B. It should be noted
   that the encryption key of the local instance is sent to the sync host,
   so to protect the confidentiality of the key, you may want to consider
-  running an HTTPS reverse proxy in front of the sync host. For
+  running an HTTPS reverse proxy in front of the sync host. The sync
+  host must also be configured as a sibling (addSibling()), because the
+  sibling listener only accepts data from siblings. See "DB
+  synchronization at startup" in the README for how the sync works. For
   example:
 
         -- Add 10.2.3.1:8084 as a sync host,
@@ -778,7 +781,8 @@ cannot be called inside the allow/report/reset functions:
 
 * setMinSyncHostUptime(\<seconds\>) - The minimum time that any sync
   host must have been up for it to be able to send me the contents of
-  its DBs. Defaults to 3600. For example:
+  its DBs. Defaults to 0, so any sync host that is up can be used (this
+  page used to say 3600, which was never the case). For example:
 
         setMinSyncHostUptime(1800)
 
@@ -789,8 +793,7 @@ cannot be called inside the allow/report/reset functions:
   out may still be sending, and its entries keep being applied while
   wforce is already serving requests. Until then, readyz returns 503.
   Defaults to 600. A sync takes about as long as sending the StatsDBs
-  over the network (for example about 460 MB for 2 million keys with
-  two int fields), so set it higher for large DBs or slow links. For
+  over the network, so set it higher for large DBs or slow links. For
   example:
 
         setSyncTimeout(300)

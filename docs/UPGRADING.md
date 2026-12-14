@@ -7,6 +7,27 @@ for the full list of changes.
 
 ## Upgrading from 3.2.x (unreleased)
 
+### DB sync at startup
+
+A starting node with `addSyncHost()` used to wait for its sync host
+without a limit, and became ready even when the sync failed. It now
+waits at most `setSyncTimeout()` seconds (default 600) per sync host,
+tries the next sync host after a failure or a timeout, and becomes
+ready anyway when none finishes.
+
+- If your stats dbs are large or the links between nodes slow, check
+  how long a sync takes today (the sync host logs "Synchronizing DBs
+  to: ..." at the start and "Synced N entries" at the end) and set
+  `setSyncTimeout()` above it. Otherwise the node starts serving with
+  partial counts while the sync finishes in the background.
+- `setMinSyncHostUptime()` defaults to 0, not 3600 as the man page used
+  to say; nothing changes here, but set it explicitly if you relied on
+  the documented value.
+- No upgrade order is needed. The timeout only needs the starting node
+  upgraded; reporting a failed sync needs both the starting node and its
+  sync host. See "DB synchronization at startup" in the README for mixed
+  versions.
+
 ### Stats DB counts of busy keys
 
 A bug present since 1.0.0 made the stats DBs (`newStringStatsDB`,

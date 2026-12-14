@@ -239,6 +239,15 @@ vector<std::function<void(void)>> setupLua(bool client, bool multi_lua, LuaConte
   }
 
   if (!multi_lua) {
+    c_lua.writeFunction("setSyncTimeout", [](unsigned int timeout) {
+      g_sync_data.sync_timeout = timeout;
+    });
+  }
+  else {
+    c_lua.writeFunction("setSyncTimeout", [](unsigned int timeout) {});
+  }
+
+  if (!multi_lua) {
     c_lua.writeFunction("setMaxSiblingQueueSize", [](unsigned int size) {
       g_replication.setMaxSiblingRecvQueueSize(size);
       setMaxSiblingSendQueueSize(static_cast<size_t>(size));

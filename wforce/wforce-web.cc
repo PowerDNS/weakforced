@@ -1548,6 +1548,7 @@ void parseCustomGetCmd(const drogon::HttpRequestPtr& req,
 }
 
 std::atomic<bool> g_ping_up{false};
+std::atomic<bool> g_sync_failed{false};
 
 void parsePingCmd(const drogon::HttpRequestPtr& req,
                   const std::string& command,
@@ -1579,7 +1580,10 @@ void parseSyncDoneCmd(const drogon::HttpRequestPtr& req,
                       const drogon::HttpResponsePtr& resp)
 {
   resp->setStatusCode(drogon::k200OK);
-  g_ping_up = true;
+  if (req->getParameter("sync_status") == "failed")
+    g_sync_failed = true;
+  else
+    g_ping_up = true;
 
   resp->setBody(R"({"status":"ok"})");
   incCommandStat("syncDone");

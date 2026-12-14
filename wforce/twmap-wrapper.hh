@@ -91,6 +91,8 @@ public:
                    std::string& key) const;
   const std::list<std::string>::const_iterator DBDumpIteratorEnd(VTWPtr::const_iterator& sdbp) const;
   void endDBDump(VTWPtr::const_iterator& sdbp) const;
+  std::vector<std::string> getKeys(VTWPtr::const_iterator& sdbp) const;
+  bool DBDumpKey(VTWPtr::const_iterator& sdbp, const std::string& key, TWStatsDBDumpEntry& entry) const;
   void restoreEntry(const std::string& key, TWStatsDBDumpEntry& entry);
   void startExpireThread();
 };

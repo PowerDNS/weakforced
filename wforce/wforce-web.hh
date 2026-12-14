@@ -26,6 +26,7 @@
 // If false, then ping commands will return "warmup".
 // If true then ping commands will return "ok"
 extern std::atomic<bool> g_ping_up;
+extern std::atomic<bool> g_sync_failed;
 
 void parseCustomCmd(const drogon::HttpRequestPtr& req,
                     const std::string& command,

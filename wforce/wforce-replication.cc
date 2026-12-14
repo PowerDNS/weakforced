@@ -168,8 +168,7 @@ void WforceReplication::startReplicationWorkerThreads()
             while (this->d_sibling_queue.size() == 0) {
               this->d_sibling_queue_cv.wait(lock);
             }
-            sqi = std::move(this->d_sibling_queue.front());
-            this->d_sibling_queue.pop();
+            popSiblingQueue(sqi);
           }
           for (const auto& msg : splitReplicationBatch(sqi.msg)) {
             ReplicationOperation rep_op;
@@ -193,11 +192,22 @@ void WforceReplication::startReplicationWorkerThreads()
   }
 }
 
-void WforceReplication::parseReceivedReplicationMsg(const std::string& msg, const ComboAddress& remote, std::shared_ptr<Sibling> recv_sibling)
+void WforceReplication::popSiblingQueue(SiblingQueueItem& sqi)
+{
+  sqi = std::move(d_sibling_queue.front());
+  d_sibling_queue.pop();
+  d_sibling_queue_space_cv.notify_one();
+}
+
+void WforceReplication::parseReceivedReplicationMsg(const std::string& msg, const ComboAddress& remote, std::shared_ptr<Sibling> recv_sibling, bool wait)
 {
   SiblingQueueItem sqi = { msg, remote, recv_sibling };
   {
-    std::lock_guard<std::mutex> lock(d_sibling_queue_mutex);
+    std::unique_lock<std::mutex> lock(d_sibling_queue_mutex);
+    if (wait) {
+      // TCP (including DB syncs): slow down the sender instead of losing messages
+      d_sibling_queue_space_cv.wait(lock, [this]() { return d_sibling_queue.size() < d_max_sibling_queue_size; });
+    }
     if (d_sibling_queue.size() >= d_max_sibling_queue_size) {
       incPrometheusReplicationRcvdQueueErr(remote.toString());
       return;
@@ -247,7 +257,7 @@ void WforceReplication::parseTCPReplication(std::shared_ptr<Socket> sockp, const
         recv_sibling->rcvd_fail++;
         continue;
       }
-      parseReceivedReplicationMsg(msg, remote, recv_sibling);
+      parseReceivedReplicationMsg(msg, remote, recv_sibling, true);
       num_rcvd++;
     }
     infolog("Received %d Replication entries from %s", num_rcvd, remote.toString());
